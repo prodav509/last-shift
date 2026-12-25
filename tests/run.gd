@@ -12,11 +12,16 @@ func click(g,at):
 	e.pressed=true
 	e.position=at
 	g._input(e)
+func dummy(g,at,kind=0,life=100.0):
+	var m={"p":at,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":2.5,"aim":at}
+	g.mobs.append(m)
+	return m
 func check():
 	var g=load("res://warehouse.tscn").instantiate()
 	root.add_child(g)
 	g.test_mode=true
 	g.record=0
+	g.boss10=false
 	g.set_process(false)
 	g.start()
 	assert(not g.inventory_open and g.owned_items()==0)
@@ -69,9 +74,11 @@ func check():
 	g.record=0
 	g.start()
 	assert(g.mode=="run" and g.kills==0 and g.wave==1)
+	seed(1234)
 	g.pos=g.boxes[0]
 	g.buy()
-	assert(g.coins==0 and g.boxes.size()==3 and g.owned_items()==1)
+	assert(g.coins==0 and g.boxes.size()==3)
+	assert((g.owned_items()==1 and g.rail_level==0) or (g.owned_items()==0 and g.rail_level==1 and g.rail_pop>0))
 	g.inventory_open=true
 	g.queue_redraw()
 	await process_frame
@@ -174,6 +181,204 @@ func check():
 	g.mobs=[{"kind":2,"p":g.pos+Vector2(60,0),"life":50.0,"max":50.0,"flash":0.0,"cd":1.2,"aim":g.pos}]
 	g.queue_redraw()
 	await process_frame
+	# Герои 0.2: доступность, условия открытия и выбор мышкой.
+	g.mobs.clear()
+	g.mode="menu"
+	g.hero=0
+	g.record=0
+	g.boss10=false
+	assert(g.hero_unlocked(0) and not g.hero_unlocked(1) and not g.hero_unlocked(2))
+	assert(g.unlocked_heroes()==1)
+	g.queue_redraw()
+	await process_frame
+	press(g,KEY_RIGHT)
+	assert(g.hero==1)
+	press(g,KEY_ENTER)
+	assert(g.mode=="menu")
+	click(g,Vector2(120,406))
+	assert(g.hero==2)
+	click(g,Vector2(200,320))
+	assert(g.hero==0)
+	g.record=149
+	assert(not g.hero_unlocked(1) and g.unlocked_heroes()==1)
+	g.record=150
+	assert(g.hero_unlocked(1) and not g.hero_unlocked(2) and g.unlocked_heroes()==2)
+	g.boss10=true
+	assert(g.hero_unlocked(2) and g.unlocked_heroes()==3)
+	g.boss10=false
+	g.hero=0
+	click(g,Vector2(120,357))
+	assert(g.hero==1)
+	click(g,Vector2(200,456))
+	assert(g.mode=="run" and g.hero==1)
+	assert(g.cap==120 and g.hp==120 and g.gear==[0,0,0,0,0,0,0,0])
+	g.queue_redraw()
+	await process_frame
+	# Сохранение прогресса: убийства и победа над боссом 10-й волны переживают перезапуск.
+	var temp_save="user://shift_test.cfg"
+	if FileAccess.file_exists(temp_save):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_save))
+	var saver=load("res://shift.gd").new()
+	saver.save_path=temp_save
+	saver.test_mode=false
+	root.add_child(saver)
+	assert(saver.record==0 and not saver.boss10 and saver.unlocked_heroes()==1)
+	saver.start()
+	saver.kills=149
+	saver.bank_kills()
+	assert(saver.record==149 and not saver.hero_unlocked(1))
+	saver.kills=0
+	saver.wave=10
+	saver.spawn(3)
+	assert(saver.mobs.size()==1 and saver.mobs[0].kind==3)
+	saver.hit(saver.mobs[0],99999.0)
+	assert(saver.boss10 and saver.hero_unlocked(2))
+	saver.finish(false)
+	assert(saver.mode=="dead" and saver.record==150 and saver.hero_unlocked(1) and saver.hero_unlocked(2))
+	root.remove_child(saver)
+	saver.free()
+	var restarted=load("res://shift.gd").new()
+	restarted.save_path=temp_save
+	restarted.test_mode=true
+	root.add_child(restarted)
+	assert(restarted.record==150 and restarted.boss10 and restarted.unlocked_heroes()==3)
+	root.remove_child(restarted)
+	restarted.free()
+	if FileAccess.file_exists(temp_save):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(temp_save))
+	assert(not FileAccess.file_exists(temp_save))
+	# Пистолет Охранника: одиночная автоматическая атака ближайшей цели.
+	g.record=0
+	g.boss10=false
+	g.hero=0
+	g.start()
+	assert(g.rail_level==0 and g.cap==140 and g.owned_items()==0)
+	g.mobs.clear()
+	g.effects.clear()
+	var pistol_target=dummy(g,g.pos+Vector2(100,0))
+	var pistol_other=dummy(g,g.pos+Vector2(-100,0))
+	g.combat(0.01)
+	assert(is_equal_approx(pistol_target.life,100.0-(13.0+1.0)) and pistol_other.life==100.0)
+	assert(is_equal_approx(g.gun,0.36/(1.0+0.032)) and g.beams.is_empty())
+	# Дробовик Грузчика: конус вблизи, не больше четырёх целей за выстрел.
+	g.record=150
+	g.hero=1
+	g.start()
+	g.mobs.clear()
+	g.effects.clear()
+	var sg1=dummy(g,g.pos+Vector2(100,0))
+	var sg2=dummy(g,g.pos+Vector2(130,25))
+	var sg3=dummy(g,g.pos+Vector2(140,-35))
+	var sg4=dummy(g,g.pos+Vector2(180,10))
+	var sg_out_arc=dummy(g,g.pos+Vector2(40,100))
+	var sg_out_arc2=dummy(g,g.pos+Vector2(120,110))
+	var sg_out_range=dummy(g,g.pos+Vector2(230,0))
+	g.combat(0.01)
+	var shotgun_damage=13.0+1.2*1.0
+	assert(is_equal_approx(sg1.life,100.0-shotgun_damage) and is_equal_approx(sg2.life,100.0-shotgun_damage))
+	assert(is_equal_approx(sg3.life,100.0-shotgun_damage) and is_equal_approx(sg4.life,100.0-shotgun_damage))
+	assert(sg_out_arc.life==100.0 and sg_out_arc2.life==100.0 and sg_out_range.life==100.0)
+	assert(is_equal_approx(g.gun,0.72/(1.0+0.032)) and g.effects.size()==5)
+	# Автомат Наёмника: частые одиночные атаки, усиления работают и с новым оружием.
+	g.record=0
+	g.boss10=true
+	g.hero=2
+	g.start()
+	assert(g.cap==100 and g.boss10)
+	g.mobs.clear()
+	g.effects.clear()
+	var rifle_target=dummy(g,g.pos+Vector2(150,0))
+	var rifle_far=dummy(g,g.pos+Vector2(200,0))
+	g.combat(0.01)
+	var rifle_damage=3.6+0.5*1
+	assert(is_equal_approx(rifle_target.life,100.0-rifle_damage) and rifle_far.life==100.0)
+	assert(is_equal_approx(g.gun,0.12/1.032))
+	var rifle_first_hp=rifle_target.life
+	g.combat(0.05)
+	assert(is_equal_approx(rifle_target.life,rifle_first_hp))
+	g.combat(0.07)
+	assert(is_equal_approx(rifle_target.life,100.0-2.0*rifle_damage) and rifle_far.life==100.0)
+	g.mobs.clear()
+	g.effects.clear()
+	g.gun=0.0
+	g.gear[7]=2
+	g.gear[3]=2
+	var rifle_buffed=dummy(g,g.pos+Vector2(150,0))
+	g.combat(0.01)
+	assert(is_equal_approx(rifle_buffed.life,100.0-(3.6+0.5*1+2*3.0)))
+	assert(is_equal_approx(g.gun,0.12/(1.0+0.12*2+0.032)))
+	# Рельсотрон: второй слот, пробитие линии, улучшение повтора и анимация.
+	g.record=0
+	g.boss10=false
+	g.hero=0
+	g.start()
+	g.left=0
+	g.mobs.clear()
+	g.effects.clear()
+	g.beams.clear()
+	g.gun=999.0
+	g.grant_railgun()
+	assert(g.rail_level==1 and is_equal_approx(g.rail_pop,0.75))
+	g.queue_redraw()
+	await process_frame
+	g.tick(0.05,Vector2.ZERO)
+	assert(is_equal_approx(g.rail_pop,0.70) and g.beams.is_empty())
+	var rail_targets=[]
+	for k in 5:
+		rail_targets.append(dummy(g,g.pos+Vector2(40+50*k,0)))
+	var rail_off=dummy(g,g.pos+Vector2(90,30))
+	g.combat(0.01)
+	var rail_damage=18.0+10.0*1+1.0
+	for k in 4:
+		assert(is_equal_approx(rail_targets[k].life,100.0-rail_damage))
+	assert(rail_targets[4].life==100.0 and rail_off.life==100.0)
+	assert(g.beams.size()==1 and is_equal_approx(g.rail_cd,1.05/1.032) and g.gun>998.0)
+	g.grant_railgun()
+	assert(g.rail_level==2 and is_equal_approx(g.rail_pop,0.75))
+	for m in rail_targets:
+		m.life=100.0
+		m.flash=0.0
+	rail_off.life=100.0
+	g.rail_cd=0.0
+	g.beams.clear()
+	g.combat(0.01)
+	var rail_damage2=18.0+10.0*2+1.0
+	for k in 5:
+		assert(is_equal_approx(rail_targets[k].life,100.0-rail_damage2))
+	assert(rail_off.life==100.0 and g.beams.size()==1)
+	g.start()
+	g.mobs.clear()
+	g.effects.clear()
+	g.beams.clear()
+	g.grant_railgun()
+	var both_front=dummy(g,g.pos+Vector2(110,0))
+	var both_back=dummy(g,g.pos+Vector2(230,0))
+	g.combat(0.01)
+	assert(is_equal_approx(both_front.life,100.0-14.0-29.0))
+	assert(is_equal_approx(both_back.life,100.0-29.0))
+	assert(g.gun>0.0 and g.rail_cd>0.0 and g.beams.size()==1)
+	# Ящики: рельсотрон выпадает примерно в 3% случаев, иначе — обычный пассивный предмет.
+	g.start()
+	g.mobs.clear()
+	g.effects.clear()
+	assert(is_equal_approx(g.RAIL_DROP_RATE,0.03))
+	seed(777)
+	var rail_drops=0
+	for trial in 300:
+		g.coins=1000
+		g.boxes=[g.pos]
+		var rail_before=g.rail_level
+		var gear_before=g.gear.duplicate()
+		g.buy()
+		if g.rail_level>rail_before:
+			rail_drops+=1
+			assert(g.gear==gear_before)
+		else:
+			assert(g.rail_level==rail_before)
+	assert(g.rail_level==rail_drops and rail_drops>=2 and rail_drops<=20)
+	g.record=0
+	g.boss10=false
+	g.hero=0
 	seed(42)
 	g.start()
 	var bosses=0
@@ -203,5 +408,6 @@ func check():
 		if g.mode!="run": break
 	assert(g.level==1+picks)
 	print("level choices ",picks)
+	print("railgun level ",g.rail_level)
 	print(g.mode," kills ",g.kills," bosses ",bosses)
-	quit(0 if g.mode=="won" and bosses==2 and g.kills==247 and picks==18 else 1)
+	quit(0 if g.mode=="won" and bosses==2 and g.kills==247 and picks==18 and g.rail_level==1 else 1)

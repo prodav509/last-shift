@@ -2,9 +2,11 @@ extends Node2D
 
 const LOOT = ["Магнит","Кристалл","Катушка","Часы","Пила","Аптечка","Турбина","Лазер"]
 const DESC = ["Дальше притягивает монеты и опыт","Замедляет врагов в синем круге","Цепная молния бьёт несколько целей","Чаще атаки и появление врагов","Режет врагов вблизи","Лечение при сборе трофеев","Повышает скорость движения","Усиливает каждый выстрел"]
-const HERO = ["Сторож","Механик","Курьер"]
-const PERK = ["Запас здоровья +40","Старт с катушкой","Скорость +25%"]
-const COST = [0,30,90]
+const HERO = ["Охранник","Грузчик","Наёмник"]
+const HERO_WEAPON = ["Пистолет","Дробовик","Автомат"]
+const HERO_HP = [140,120,100]
+const HERO_COAT = [Color("ffbe51"),Color("66e5e0"),Color("c79aff")]
+const LOADER_KILLS = 150
 const GOLD = Color("ffbe51")
 const CYAN = Color("66e5e0")
 const RED = Color("ff565d")
@@ -23,10 +25,32 @@ const SHOOT_FIRST = 2.8
 const SHOOT_EVERY = 3.4
 const SHOOT_WINDOW = 0.55
 const ICE_TINT = Color("7dccff")
+const RARITY_COMMON = Color("9fb3c5")
+const RARITY_EPIC = Color("c77dff")
+const EPIC_TEXT = Color("d89aff")
+const HERO_ROWS = [Rect2(58,286,395,44),Rect2(58,335,395,44),Rect2(58,384,395,44)]
+const MENU_START = Rect2(58,434,395,44)
+const SLOT_ONE = Rect2(816,432,60,60)
+const SLOT_TWO = Rect2(884,432,60,60)
+const PISTOL_RANGE = 280.0
+const PISTOL_CD = 0.36
+const SHOTGUN_RANGE = 205.0
+const SHOTGUN_ARC = 0.58
+const SHOTGUN_TARGETS = 4
+const SHOTGUN_CD = 0.72
+const RIFLE_RANGE = 310.0
+const RIFLE_CD = 0.12
+const RAIL_RANGE = 440.0
+const RAIL_WIDTH = 20.0
+const RAIL_CD = 1.05
+const RAIL_DROP_RATE = 0.03
+const RAIL_POP_TIME = 0.75
 var mode = "menu"
 var hero = 0
 var record = 0
+var boss10 = false
 var profile = ConfigFile.new()
+var save_path = "user://shift.cfg"
 var clock = 0.0
 var pos = Vector2(480,270)
 var face = Vector2.RIGHT
@@ -60,10 +84,15 @@ var level_choices = []
 var choice_cursor = 0
 var pending_choices = 0
 var bullets = []
+var rail_level = 0
+var rail_cd = 0.0
+var rail_pop = 0.0
+var beams = []
 
 func _ready():
-	profile.load("user://shift.cfg")
+	profile.load(save_path)
 	record = profile.get_value("stats","kills",0)
+	boss10 = bool(profile.get_value("stats","boss10",false))
 	for freq in [175,680,80,440,1100]:
 		var stream = AudioStreamWAV.new()
 		stream.mix_rate = 22050
@@ -83,21 +112,37 @@ func sound(i):
 	if not mute and not test_mode:
 		sounds[i].play()
 
+func hero_unlocked(i):
+	if i==0: return true
+	if i==1: return record>=LOADER_KILLS
+	if i==2: return boss10
+	return false
+
+func unlocked_heroes():
+	var n=0
+	for i in HERO.size():
+		if hero_unlocked(i): n+=1
+	return n
+
 func start():
-	if record < COST[hero]: return
+	if not hero_unlocked(hero): return
 	mode = "run"
 	inventory_open = false
 	bullets.clear()
+	beams.clear()
 	level_choices.clear()
 	choice_cursor = 0
 	pending_choices = 0
+	rail_level = 0
+	rail_cd = 0.0
+	rail_pop = 0.0
 	pos = Vector2(480,270)
 	face = Vector2.RIGHT
 	mobs.clear()
 	drops.clear()
 	effects.clear()
-	gear = [0,0,int(hero==1),0,0,0,0,0]
-	cap = 140 if hero==0 else 100
+	gear = [0,0,0,0,0,0,0,0]
+	cap = HERO_HP[hero]
 	hp = cap
 	kills = 0
 	coins = 7
@@ -129,8 +174,11 @@ func finish(win):
 	mode = "won" if win else "dead"
 	inventory_open = false
 	bullets.clear()
+	beams.clear()
+	rail_pop = 0.0
 	level_choices.clear()
 	pending_choices = 0
+	if win: unlock_mercenary()
 	bank_kills()
 	sound(4 if win else 2)
 
@@ -138,7 +186,14 @@ func bank_kills():
 	record += kills
 	if not test_mode:
 		profile.set_value("stats","kills",record)
-		profile.save("user://shift.cfg")
+		profile.save(save_path)
+
+func unlock_mercenary():
+	if boss10: return
+	boss10 = true
+	if not test_mode:
+		profile.set_value("stats","boss10",true)
+		profile.save(save_path)
 
 func leave_to_menu():
 	bank_kills()
@@ -149,9 +204,11 @@ func leave_to_menu():
 	drops.clear()
 	effects.clear()
 	bullets.clear()
+	beams.clear()
 	level_choices.clear()
 	choice_cursor = 0
 	pending_choices = 0
+	rail_pop = 0.0
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and mode=="run" and level_choices.is_empty(): mode="pause"
@@ -180,9 +237,13 @@ func _input(e):
 		elif mode=="run" and k==KEY_E: buy()
 	if e is InputEventMouseButton and e.pressed and e.button_index==1:
 		if mode=="menu":
-			if e.position.x<58 or e.position.x>453: return
-			if e.position.y>390 and e.position.y<455: start()
-			elif e.position.y>305 and e.position.y<390: hero=(hero+(2 if e.position.x<263 else 1))%3
+			if MENU_START.has_point(e.position):
+				start()
+				return
+			for i in HERO_ROWS.size():
+				if HERO_ROWS[i].has_point(e.position):
+					hero=i
+					break
 		elif mode in ["run","pause"] and not level_choices.is_empty():
 			for i in LEVEL_CARDS.size():
 				if LEVEL_CARDS[i].has_point(e.position):
@@ -200,6 +261,15 @@ func nearby():
 		if pos.distance_to(p)<49: return p
 	return null
 
+func grant_railgun():
+	rail_level+=1
+	rail_pop=RAIL_POP_TIME
+	if rail_level==1:
+		notify("Эпический  •  Рельсотрон +1   /   Занял второй слот",EPIC_TEXT)
+	else:
+		notify("Эпический  •  Рельсотрон +%d   /   Улучшение"%rail_level,EPIC_TEXT)
+	sound(4)
+
 func buy():
 	var p = nearby()
 	if p==null: return
@@ -208,6 +278,9 @@ func buy():
 		return
 	boxes.erase(p)
 	coins-=price()
+	if randf()<RAIL_DROP_RATE:
+		grant_railgun()
+		return
 	var roll = randf()
 	var rank = 3 if roll<0.08 else (2 if roll<0.36 else 1)
 	var item = randi_range(0,7 if record>=50 else 6)
@@ -268,6 +341,7 @@ func hit(m,damage):
 	if m.life<=0:
 		mobs.erase(m)
 		kills+=1
+		if m.kind==3 and wave==10: unlock_mercenary()
 		drops.append([m.p,8 if m.kind==3 else (2 if m.kind==2 else 1)])
 		for i in 5:
 			effects.append([m.p,m.p+Vector2.RIGHT.rotated(randf()*TAU)*randf_range(8,24),RED,0.16])
@@ -296,19 +370,86 @@ func fire_bullet(m):
 	bullets.append({"p":from,"v":dir*BULLET_SPEED,"life":BULLET_LIFE})
 	effects.append([from,from+dir*16,Color("ff8fc7"),0.12])
 
+func attack_pace():
+	return 1.0+0.12*gear[3]+0.032*level
+
+func fire_pistol(pace):
+	var target = nearest(pos,PISTOL_RANGE,[])
+	if target==null: return false
+	face=pos.direction_to(target.p)
+	effects.append([pos+face*13,target.p,GOLD,0.075])
+	hit(target,13.0+level+gear[7]*6.0)
+	gun=PISTOL_CD/pace
+	return true
+
+func fire_shotgun(pace):
+	var primary = nearest(pos,SHOTGUN_RANGE,[])
+	if primary==null: return false
+	face=pos.direction_to(primary.p)
+	if face==Vector2.ZERO: face=Vector2.RIGHT
+	var hits=[]
+	for m in mobs:
+		var rel=m.p-pos
+		var dist=rel.length()
+		if dist>SHOTGUN_RANGE: continue
+		if dist>1.0 and abs(face.angle_to(rel))>SHOTGUN_ARC: continue
+		hits.append([dist,m])
+	hits.sort_custom(func(a,b): return a[0]<b[0])
+	var damage=13.0+1.2*level+gear[7]*6.0
+	for i in range(min(SHOTGUN_TARGETS,hits.size())):
+		hit(hits[i][1],damage)
+	var muzzle=pos+face*14.0
+	for off in [-0.52,-0.26,0.0,0.26,0.52]:
+		var dir=Vector2.RIGHT.rotated(face.angle()+off)
+		effects.append([muzzle,pos+dir*SHOTGUN_RANGE*0.92,Color("ffc06b"),0.12])
+	gun=SHOTGUN_CD/pace
+	return true
+
+func fire_rifle(pace):
+	var target = nearest(pos,RIFLE_RANGE,[])
+	if target==null: return false
+	face=pos.direction_to(target.p)
+	effects.append([pos+face*15,target.p,Color("8de9ff"),0.055])
+	hit(target,3.6+0.5*level+gear[7]*3.0)
+	gun=RIFLE_CD/pace
+	return true
+
+func fire_railgun(pace):
+	var target = nearest(pos,RAIL_RANGE,[])
+	if target==null: return false
+	var dir=pos.direction_to(target.p)
+	if dir==Vector2.ZERO: dir=Vector2.RIGHT
+	face=dir
+	var hits=[]
+	for m in mobs:
+		var rel=m.p-pos
+		var along=rel.dot(dir)
+		if along<0.0 or along>RAIL_RANGE: continue
+		if abs(rel.cross(dir))<=RAIL_WIDTH: hits.append([along,m])
+	hits.sort_custom(func(a,b): return a[0]<b[0])
+	var damage=18.0+10.0*rail_level+level+gear[7]*6.0
+	for i in range(min(3+rail_level,hits.size())):
+		hit(hits[i][1],damage)
+	var start=pos+dir*16.0
+	beams.append({"a":start,"b":pos+dir*RAIL_RANGE,"t":0.24,"max":0.24})
+	rail_cd=RAIL_CD/pace
+	return true
+
 func combat(dt):
 	gun-=dt
+	rail_cd-=dt
 	zap-=dt
 	saw-=dt
 	var speed = 1+0.12*gear[3]
+	var pace=attack_pace()
 	if gun<=0:
-		var target = nearest(pos,280,[])
-		if target:
-			face=pos.direction_to(target.p)
-			effects.append([pos+face*13,target.p,GOLD,0.075])
-			hit(target,13+level+gear[7]*6)
-			gun=0.36/(speed+0.032*level)
-			sound(0)
+		var fired=false
+		if hero==0: fired=fire_pistol(pace)
+		elif hero==1: fired=fire_shotgun(pace)
+		else: fired=fire_rifle(pace)
+		if fired: sound(0)
+	if rail_level>0 and rail_cd<=0:
+		if fire_railgun(pace): sound(3)
 	if gear[2]>0 and zap<=0:
 		var source = pos
 		var chain = []
@@ -344,10 +485,14 @@ func monster_tint(m):
 func tick(dt,direction):
 	safe-=dt
 	note_time-=dt
-	pos=(pos+direction*dt*(190+gear[6]*11)*(1.25 if hero==2 else 1.0)).clamp(Vector2(30,88),Vector2(930,462))
+	rail_pop=max(0.0,rail_pop-dt)
+	pos=(pos+direction*dt*(190.0+gear[6]*11.0)).clamp(Vector2(30,88),Vector2(930,462))
 	for f in effects.duplicate():
 		f[3]-=dt
 		if f[3]<=0: effects.erase(f)
+	for beam in beams.duplicate():
+		beam.t-=dt
+		if beam.t<=0: beams.erase(beam)
 	if left>0:
 		spawn_cd-=dt
 		if spawn_cd<=0:
@@ -499,7 +644,7 @@ func sprite(p,rows,palette,scale_px):
 		y+=scale_px
 
 func worker(p,s):
-	var coat=[GOLD,CYAN,Color("c79aff")][hero]
+	var coat=HERO_COAT[hero]
 	sprite(p,["...00000...","..0112110..",".011121110.",".022222220.","..0444330..","..0333300..",".001550100.","01101210110","03102220330",".000330000.","..0300030..",".000...000."],[DARK,coat,coat.lightened(0.45),Color("435466"),CYAN,Color("977261")],s)
 
 func monster(m):
@@ -545,6 +690,16 @@ func arena():
 			draw_circle(blade,8,WHITE)
 			draw_circle(blade,4,DARK)
 	for m in mobs: monster(m)
+	for beam in beams:
+		var fade=clamp(beam.t/beam.max,0.0,1.0)
+		var a=beam.a
+		var b=beam.b
+		draw_line(a,b,Color(RARITY_EPIC,0.16*fade),16.0)
+		draw_line(a,b,Color("a970ff",0.32*fade),10.0)
+		draw_line(a,b,Color("8be9ff",0.9*fade),4.0)
+		draw_line(a,b,Color(WHITE,0.95*fade),1.6)
+		draw_circle(a,5.0+4.0*fade,Color("e6c8ff",0.9*fade))
+		draw_circle(b,3.0+3.0*fade,Color("8be9ff",0.8*fade))
 	for b in bullets:
 		var tail=b.p-b.v.normalized()*11
 		draw_line(tail,b.p,Color("ff5aa8",0.35),5.0)
@@ -585,6 +740,7 @@ func arena():
 		rect(0,500,960,40,DARK)
 		label(480,526,notice,16,note_color,0.5)
 	if gear[1] and gear[2]: label(31,94,"ЛЕДЯНАЯ БУРЯ",14,CYAN)
+	weapon_slots()
 
 func draw_item_icon(i,p,dim):
 	var a = 0.34 if dim else 1.0
@@ -689,6 +845,133 @@ func draw_item_icon(i,p,dim):
 		draw_circle(e,4.8,Color(GOLD,a))
 		draw_circle(e,2.4,Color("fff1c4",a))
 		draw_circle(e+Vector2(-3.4,-3.4),1.3,Color("e4d6ff",a))
+
+func draw_weapon_icon(id,p):
+	var x=p.x
+	var y=p.y
+	if id==0:
+		draw_colored_polygon(PackedVector2Array([Vector2(x-12,y-2),Vector2(x+2,y-2),Vector2(x-1,y+18),Vector2(x-16,y+18)]),DARK)
+		draw_colored_polygon(PackedVector2Array([Vector2(x-10,y+1),Vector2(x-2,y+1),Vector2(x-4,y+15),Vector2(x-13,y+15)]),Color("d29a52"))
+		draw_line(Vector2(x-11,y+6),Vector2(x-4,y+6),Color("8f5b27"),1.4)
+		draw_line(Vector2(x-12,y+11),Vector2(x-4,y+11),Color("8f5b27"),1.4)
+		draw_arc(Vector2(x-4,y+5),4.4,0,PI,10,DARK,1.8)
+		draw_rect(Rect2(x-21,y-14,42,13),DARK)
+		draw_rect(Rect2(x-20,y-13,39,10),Color("a9bfd2"))
+		draw_rect(Rect2(x-18,y-12,28,2),Color("e6f0f7"))
+		draw_rect(Rect2(x+15,y-13,4,10),Color("6f889f"))
+		draw_rect(Rect2(x-15,y-2,29,6),DARK)
+		draw_rect(Rect2(x-14,y-1,25,3),Color("61798f"))
+		for i in 3:
+			draw_line(Vector2(x-17+i*3,y-10),Vector2(x-17+i*3,y-5),Color("567189"),1.2)
+	elif id==1:
+		draw_colored_polygon(PackedVector2Array([Vector2(x-10,y-10),Vector2(x-17,y-10),Vector2(x-22,y-5),Vector2(x-26,y+8),Vector2(x-23,y+13),Vector2(x-15,y+13),Vector2(x-6,y+6),Vector2(x-4,y-4)]),DARK)
+		draw_colored_polygon(PackedVector2Array([Vector2(x-11,y-7),Vector2(x-18,y-6),Vector2(x-22,y-2),Vector2(x-24,y+7),Vector2(x-21,y+10),Vector2(x-16,y+10),Vector2(x-8,y+4),Vector2(x-7,y-4)]),Color("b06a3c"))
+		draw_line(Vector2(x-19,y-4),Vector2(x-22,y+6),Color("e0a467"),1.4)
+		draw_rect(Rect2(x-12,y-10,18,18),DARK)
+		draw_rect(Rect2(x-11,y-9,16,16),Color("5d7890"))
+		draw_rect(Rect2(x-9,y-8,12,2),Color("9db6ca"))
+		draw_rect(Rect2(x+3,y-10,23,8),DARK)
+		draw_rect(Rect2(x+4,y-9,21,6),Color("a9bfd2"))
+		draw_rect(Rect2(x+5,y-8,19,1),Color("e6f0f7"))
+		draw_rect(Rect2(x+3,y-1,23,8),DARK)
+		draw_rect(Rect2(x+4,y,21,6),Color("8da6bb"))
+		draw_rect(Rect2(x+5,y+1,19,1),Color("d7e4ef"))
+		draw_rect(Rect2(x+4,y+7,18,8),DARK)
+		draw_rect(Rect2(x+5,y+8,16,6),Color("c68147"))
+		draw_rect(Rect2(x+7,y+9,12,1),Color("f0bb80"))
+		draw_rect(Rect2(x+22,y-8,3,5),Color("607a92"))
+		draw_rect(Rect2(x+22,y+1,3,5),Color("607a92"))
+	elif id==2:
+		draw_colored_polygon(PackedVector2Array([Vector2(x-11,y-5),Vector2(x-24,y-2),Vector2(x-24,y+6),Vector2(x-11,y+6)]),DARK)
+		draw_colored_polygon(PackedVector2Array([Vector2(x-12,y-3),Vector2(x-21,y-1),Vector2(x-21,y+4),Vector2(x-12,y+4)]),Color("56758c"))
+		draw_line(Vector2(x-20,y),Vector2(x-13,y),Color("9fbccf"),1.2)
+		draw_colored_polygon(PackedVector2Array([Vector2(x-3,y+2),Vector2(x+7,y+2),Vector2(x+12,y+8),Vector2(x+10,y+18),Vector2(x+3,y+18),Vector2(x+0,y+10),Vector2(x-4,y+8)]),DARK)
+		draw_colored_polygon(PackedVector2Array([Vector2(x-1,y+4),Vector2(x+5,y+4),Vector2(x+9,y+9),Vector2(x+8,y+15),Vector2(x+5,y+15),Vector2(x+2,y+9),Vector2(x-1,y+8)]),Color("58cfd4"))
+		draw_rect(Rect2(x-12,y+3,9,13),DARK)
+		draw_rect(Rect2(x-10,y+4,5,10),Color("415c72"))
+		draw_rect(Rect2(x-16,y-10,25,15),DARK)
+		draw_rect(Rect2(x-15,y-9,23,13),Color("607e95"))
+		draw_rect(Rect2(x-12,y-8,18,2),Color("a8c2d5"))
+		draw_rect(Rect2(x+7,y-6,17,10),DARK)
+		draw_rect(Rect2(x+8,y-5,15,8),Color("47677e"))
+		draw_rect(Rect2(x+9,y-4,13,1),Color("7e9bb2"))
+		draw_rect(Rect2(x+10,y-3,17,6),DARK)
+		draw_rect(Rect2(x+11,y-2,16,4),Color("a9c1d4"))
+		draw_rect(Rect2(x+23,y-5,4,10),DARK)
+		draw_rect(Rect2(x+24,y-4,2,8),Color("7a95ab"))
+		draw_rect(Rect2(x+1,y-14,8,4),DARK)
+		draw_rect(Rect2(x+2,y-13,6,2),Color("7e9bb2"))
+		draw_rect(Rect2(x+15,y-11,3,6),DARK)
+		draw_arc(Vector2(x-5,y+8),4.2,0.15,PI-0.15,8,DARK,1.6)
+	elif id==3:
+		var violet=Color("c77dff")
+		var core=Color("7de8ff")
+		draw_colored_polygon(PackedVector2Array([Vector2(x-15,y-8),Vector2(x-24,y-4),Vector2(x-25,y+6),Vector2(x-12,y+9),Vector2(x-6,y+3),Vector2(x-7,y-6)]),DARK)
+		draw_colored_polygon(PackedVector2Array([Vector2(x-15,y-5),Vector2(x-22,y-2),Vector2(x-22,y+4),Vector2(x-13,y+6),Vector2(x-8,y+2),Vector2(x-10,y-4)]),Color("6240b5"))
+		draw_line(Vector2(x-21,y+3),Vector2(x-13,y+5),Color("9b78e8"),1.4)
+		draw_rect(Rect2(x-9,y-11,34,8),DARK)
+		draw_rect(Rect2(x-8,y-10,32,6),Color("a76bff"))
+		draw_rect(Rect2(x-6,y-9,27,2),Color("ead6ff"))
+		draw_rect(Rect2(x-9,y+3,34,8),DARK)
+		draw_rect(Rect2(x-8,y+4,32,6),Color("8554e8"))
+		draw_rect(Rect2(x-6,y+8,27,1),Color("ddc2ff"))
+		draw_line(Vector2(x-7,y),Vector2(x+23,y),Color(core,0.22),9.0)
+		draw_line(Vector2(x-7,y),Vector2(x+23,y),Color(core,0.95),3.0)
+		draw_line(Vector2(x-6,y),Vector2(x+22,y),Color(WHITE,0.95),1.2)
+		for off in [-1,8,17]:
+			draw_rect(Rect2(x+off-1,y-5,3,10),DARK)
+			draw_rect(Rect2(x+off,y-4,1,8),Color("e2cbff"))
+		draw_circle(Vector2(x-14,y),7.0,DARK)
+		draw_circle(Vector2(x-14,y),5.4,violet)
+		draw_circle(Vector2(x-15.5,y-1),2.0,Color(WHITE))
+		draw_circle(Vector2(x+24,y),2.4,Color(core))
+
+func weapon_badge(r,level,c):
+	var bx=r.position.x+r.size.x-34
+	var by=r.position.y+r.size.y-19
+	rect(bx,by,30,16,Color("09141f"))
+	draw_rect(Rect2(bx,by,30,16),Color(c,0.8),false,1)
+	label(bx+15,by+12,"+%d"%level,12,c,0.5)
+
+func weapon_slots():
+	var first=SLOT_ONE
+	var fx=first.position.x
+	var fy=first.position.y
+	rect(fx+2,fy+3,60,60,Color(0,0,0,0.3))
+	rect(fx,fy,60,60,Color("0d1c2a"))
+	draw_rect(first,Color(RARITY_COMMON,0.9),false,2)
+	rect(fx+2,fy+2,56,2,Color(RARITY_COMMON,0.45))
+	draw_weapon_icon(hero,Vector2(fx+28,fy+24))
+	weapon_badge(first,1,RARITY_COMMON)
+	var second=SLOT_TWO
+	var sx=second.position.x
+	var sy=second.position.y
+	if rail_level<=0:
+		rect(sx,sy,60,60,Color(0.035,0.07,0.11,0.9))
+		draw_rect(second,Color("294356"),false,2)
+		var c=Vector2(sx+30,sy+30)
+		draw_line(c+Vector2(-7,0),c+Vector2(7,0),Color("37566d"),2.0)
+		draw_line(c+Vector2(0,-7),c+Vector2(0,7),Color("37566d"),2.0)
+		return
+	var raw=clamp(rail_pop/RAIL_POP_TIME,0.0,1.0)
+	var t=1.0-raw
+	var center=Vector2(sx+28,sy+24)
+	if raw>0:
+		glow(Vector2(sx+30,sy+30),52,RARITY_EPIC)
+	rect(sx+2,sy+3,60,60,Color(0,0,0,0.3))
+	rect(sx,sy,60,60,Color("17152e"))
+	draw_rect(second,Color(RARITY_EPIC,0.78+0.22*raw),false,2)
+	rect(sx+2,sy+2,56,2,Color("e2cbff",0.55+0.45*raw))
+	if raw>0:
+		var grow=min(1.0,t*3.2)
+		var scale=0.35+0.65*grow+0.12*sin(PI*clamp((t-0.2)/0.8,0.0,1.0))
+		draw_arc(Vector2(sx+30,sy+30),29.0+t*25.0,0,TAU,36,Color(RARITY_EPIC,raw*0.85),2.0)
+		draw_set_transform(center,-0.38*(1.0-grow),Vector2(scale,scale))
+		draw_weapon_icon(3,Vector2.ZERO)
+		draw_set_transform(Vector2.ZERO)
+	else:
+		draw_weapon_icon(3,center)
+	weapon_badge(second,rail_level,RARITY_EPIC)
 
 func item_card(i,x,y,w,h,have):
 	var tint = ITEM_COLORS[i]
@@ -836,6 +1119,46 @@ func level_offer():
 	label(480,463,"1 – 3   выбрать      •      ← →   двигать выбор      •      ENTER   взять",14,GREY,0.5)
 	label(480,489,"или кликни мышкой по карточке      •      СМЕНА НА ПАУЗЕ",13,Color("7f9bb0"),0.5)
 
+func hero_row(i):
+	var r=HERO_ROWS[i]
+	var x=r.position.x
+	var y=r.position.y
+	var w=r.size.x
+	var h=r.size.y
+	var unlocked=hero_unlocked(i)
+	var selected=i==hero
+	var accent=HERO_COAT[i]
+	if selected:
+		rect(x+2,y+3,w,h,Color(0,0,0,0.28))
+		rect(x,y,w,h,Color("183043"))
+		draw_rect(r,Color(GOLD,0.8),false,1)
+	else:
+		rect(x,y,w,h,Color("112232"))
+		draw_rect(r,Color("203b4f"),false,1)
+	if unlocked:
+		rect(x,y,4,h,Color(accent,0.95))
+	else:
+		rect(x,y,3,h,Color("355064"))
+	if unlocked:
+		label(x+16,y+19,HERO[i],19,accent.lightened(0.25),0)
+		label(x+16,y+36,"Оружие: "+HERO_WEAPON[i],13,Color("b9cbd9"),0)
+		label(x+w-14,y+19,"ОТКРЫТ",13,Color("7be3aa"),1)
+		if i==1:
+			label(x+w-14,y+36,"Убито: %d / %d"%[min(record,LOADER_KILLS),LOADER_KILLS],13,GREY,1)
+		elif i==2:
+			label(x+w-14,y+36,"Босс 10-й волны: 1 / 1",13,GREY,1)
+		else:
+			label(x+w-14,y+36,"Доступен сразу",13,GREY,1)
+	else:
+		label(x+16,y+19,HERO[i],19,Color("8299ab"),0)
+		label(x+16,y+36,"Оружие: "+HERO_WEAPON[i],13,Color("587287"),0)
+		if i==1:
+			label(x+w-14,y+19,"Убить 150 мобов суммарно",13,Color("c3d3de"),1)
+			label(x+w-14,y+36,"Убито: %d / %d"%[min(record,LOADER_KILLS),LOADER_KILLS],13,CYAN,1)
+		else:
+			label(x+w-14,y+19,"Победить босса 10-й волны",13,Color("c3d3de"),1)
+			label(x+w-14,y+36,"Босс 10-й волны: 0 / 1",13,CYAN,1)
+
 func menu():
 	rect(0,0,960,540,Color("0a1421"))
 	for i in 15:
@@ -876,15 +1199,13 @@ func menu():
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи 10 волн до рассвета.",19)
-	rect(58,309,395,71,Color("192a39"))
-	label(78,353,"‹",32,CYAN)
-	label(418,353,"›",32,CYAN)
-	label(255,337,HERO[hero],20,WHITE,0.5)
-	label(255,362,PERK[hero] if record>=COST[hero] else "Убийств для открытия   %d / %d"%[record,COST[hero]],15,GREY,0.5)
-	rect(58,397,395,52,GOLD if record>=COST[hero] else GREY)
-	label(255,431,"НАЧАТЬ СМЕНУ     [ ENTER ]" if record>=COST[hero] else "ПЕРСОНАЖ ЗАКРЫТ",20,DARK,0.5)
-	label(59,482,"WASD Ходьба   E Ящик   T Инвентарь   M Звук "+("−" if mute else "+"),15,GREY)
-	label(59,511,"Убийств   %d     /     "%record+("Лазер открыт" if record>=50 else "Лазер за 50 убийств"),15,CYAN)
+	for i in HERO.size():
+		hero_row(i)
+	var ready=hero_unlocked(hero)
+	rect(58,434,395,44,GOLD if ready else GREY)
+	label(255,464,"НАЧАТЬ СМЕНУ     [ ENTER ]" if ready else "ПЕРСОНАЖ ЗАКРЫТ",20,DARK,0.5)
+	label(59,501,"WASD Ходьба   E Ящик   T Инвентарь   M Звук "+("−" if mute else "+"),15,GREY)
+	label(59,524,"Убийств   %d     /     "%record+("Лазер открыт" if record>=50 else "Лазер за 50 убийств"),15,CYAN)
 
 func _draw():
 	if mode=="menu":
@@ -907,5 +1228,5 @@ func _draw():
 			pause_button(PAUSE_CONTINUE,"ESC   Продолжить",CYAN)
 			pause_button(PAUSE_EXIT,"Q   В главное меню",GOLD)
 		else:
-			label(480,300,"Всего убийств   %d     /     Персонажей открыто   %d из 3"%[record,1+int(record>=30)+int(record>=90)],17,GREY,0.5)
+			label(480,300,"Всего убийств   %d     /     Персонажей открыто   %d из 3"%[record,unlocked_heroes()],17,GREY,0.5)
 			label(480,352,"R   Ещё раз        ENTER   Выбор героя",20,CYAN,0.5)
