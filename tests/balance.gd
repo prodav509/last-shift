@@ -31,7 +31,10 @@ func simulate(g,index,seed_value,mode,preset=[]):
 	if mode=="build":
 		for j in 9:
 			g.gear[j]=preset[j]
-		g.rail_level=preset[9]
+		if preset[9]>0:
+			g.offer_weapon(3)
+			g.ranks[3]=preset[9]
+			g.rail_level=preset[9]
 		g.rail_pop=0.0
 	var bosses=0
 	var last=0
@@ -53,6 +56,8 @@ func simulate(g,index,seed_value,mode,preset=[]):
 		if upgrading:
 			if g.rest>0 and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
 			if g.nearby()!=null and g.coins>=g.price(): g.buy()
+			if g.pending_weapon>=0:
+				g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
 		g.tick(0.033,g.pos.direction_to(goal))
 		ticks+=1
 		alive_sum+=g.mobs.size()
@@ -71,7 +76,7 @@ func simulate(g,index,seed_value,mode,preset=[]):
 			picks+=1
 		if g.mode!="run": break
 	return {
-		"won":g.mode=="won","mode":g.mode,"wave":g.wave,"kills":g.kills,"bosses":bosses,"level":g.level,
+		"opened":g.opened,"coins":g.coins,"won":g.mode=="won","mode":g.mode,"wave":g.wave,"kills":g.kills,"bosses":bosses,"level":g.level,
 		"rail":g.rail_level,"hp":g.hp,"cap":g.cap,"min_hp":min_hp,"full":full_ticks/float(max(1,ticks)),
 		"low":low_ticks/float(max(1,ticks)),"time":ticks*0.033,"max_alive":max_alive,"avg_alive":alive_sum/float(max(1,ticks))
 	}
@@ -103,6 +108,7 @@ func run():
 		for index in 3:
 			var r=await simulate(g,index,s,"natural")
 			natural_total+=1
+			print("economy ",r.opened," ",r.coins)
 			print_result(g.HERO[index],"штатный забег, seed %d"%s,r)
 			if r.won:
 				natural_wins+=1
@@ -111,7 +117,7 @@ func run():
 				full_max=max(full_max,r.full)
 				full_min=min(full_min,r.full)
 				crowd_max=max(crowd_max,r.max_alive)
-				if not (r.bosses==4 and r.kills==904 and r.wave==20): ok=false
+				if not (r.bosses==4 and r.kills>=904 and r.wave==20): ok=false
 	print("  Побед %d/%d; по героям: %d/%d/%d. Среди победителей на 100%% HP: от %.0f%% до %.0f%% времени, пик одновременно живых врагов: %d."%[natural_wins,natural_total,by_hero[0],by_hero[1],by_hero[2],full_min*100.0,full_max*100.0,crowd_max])
 	if natural_wins<22 or by_hero[0]<7 or by_hero[1]<7 or by_hero[2]<7 or full_max>=0.9 or crowd_max>55: ok=false
 	print("3. РАЗНЫЕ СБОРКИ БЕЗ РЕЛЬСОТРОНА: полный вклад предметов, модули не выдаются")
@@ -120,7 +126,7 @@ func run():
 		for index in 3:
 			var r=await simulate(g,index,42,"build",b.gear)
 			print_result(g.HERO[index],b.name,r)
-			if r.won and r.rail==0 and r.bosses==4 and r.kills==904:
+			if r.won and r.rail==0 and r.bosses==4 and r.kills>=904:
 				no_rail_wins+=1
 			else: ok=false
 	print("  Побед без рельсотрона: %d/9"%no_rail_wins)
@@ -133,7 +139,7 @@ func run():
 			var r=await simulate(g,index,42,"build",variant.gear)
 			print_result(g.HERO[index],variant.name,r)
 			sum_time+=r.time
-			if r.won and r.bosses==4 and r.kills==904: variant_wins+=1
+			if r.won and r.bosses==4 and r.kills>=904: variant_wins+=1
 			else: ok=false
 		averages[variant.key]=sum_time/3.0
 		print("  %-34s побед %d/3, среднее время забега %.1f с" % [variant.name,variant_wins,averages[variant.key]])

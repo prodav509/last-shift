@@ -1,0 +1,146 @@
+extends SceneTree
+
+func _initialize():
+	call_deferred("check")
+
+func press(g,key):
+	var event=InputEventKey.new()
+	event.physical_keycode=key
+	event.pressed=true
+	g._input(event)
+
+func check():
+	var g=load("res://warehouse.tscn").instantiate()
+	root.add_child(g)
+	g.test_mode=true
+	g.set_process(false)
+	g.record=180
+	g.boss10=true
+	seed(511)
+	g.start()
+	g.coins=0
+	g.pos=g.boxes.front()
+	g.buy()
+	assert(g.price()==100 and g.boxes.size()==4)
+	g.coins=1000
+	for i in 3:
+		g.wave=i+1
+		g.begin_wave()
+		assert(g.price()==100+8*i)
+		g.pos=g.boxes[0]
+		g.buy()
+		if g.pending_weapon>=0: g.resolve_weapon(2)
+		assert(g.price()==108+8*i)
+	assert(g.coins==676)
+	g.start()
+	assert(g.price()==100 and g.coins==100)
+	var doubles=0
+	var rail=0
+	var plasma=0
+	var basic=0
+	for i in 18000:
+		var id=g.box_weapon(randf())
+		if id==3: rail+=1
+		elif id==4: plasma+=1
+		elif id>=0: basic+=1
+		var b=g.roll_bonus(i%9)
+		assert(b.size() in [1,2])
+		for key in b: assert(key in g.BONUS_POOLS[i%9] and g.BONUS_LABELS.has(key))
+		if b.size()==2:
+			assert(b[0]!=b[1])
+			doubles+=1
+	print("18000 rolls: double ",doubles," rail ",rail," plasma ",plasma," basic ",basic)
+	assert(abs(doubles-3600)<240 and abs(rail-540)<100 and abs(plasma-1440)<140 and abs(basic-1620)<160)
+	for i in 3:
+		g.level_choices=[4,0,1]
+		g.offers=[["blade","saw_crit"],["pull"],["slow"]]
+		g.choose_item(0)
+	assert(g.bonus("blade")==3 and g.bonus("saw_crit")==3)
+	for i in 500: assert(not "blade" in g.roll_bonus(4))
+	g.hero=1
+	g.start()
+	g.offer_weapon(3)
+	g.gear[7]=3
+	g.perks.laser=1
+	g.offer_weapon(4)
+	assert(g.weapons==[1,3] and g.pending_weapon==4)
+	g.queue_redraw()
+	await process_frame
+	g._process(0.05)
+	assert(g.mobs.is_empty())
+	press(g,KEY_1)
+	assert(g.weapons==[4,3] and g.held_id==4)
+	g.offer_weapon(4)
+	press(g,KEY_ESCAPE)
+	assert(g.ranks[4]==1)
+	g.offer_weapon(4)
+	press(g,KEY_1)
+	assert(g.ranks[4]==2)
+	g.offer_weapon(0)
+	press(g,KEY_2)
+	assert(g.weapons==[4,0] and g.rail_level==0)
+	for i in 100:
+		for item in g.roll_choices(): assert(item<7)
+	g.offer_weapon(3)
+	press(g,KEY_1)
+	assert(g.weapons==[3,0] and g.weapon_damage(3,1)==57)
+	g.offer_weapon(4)
+	press(g,KEY_2)
+	assert(g.weapons==[3,4])
+	g.left=0
+	for offset in [Vector2(75,0),Vector2(75,42),Vector2(75,130)]:
+		g.spawn(0)
+		g.mobs.back().life=500
+		g.mobs.back().p=g.pos+offset
+	g.combat(0.01)
+	assert(g.shots.size()==1 and g.beams.size()==1 and g.mobs[0].life==443)
+	for i in 6: g.tick(0.04,Vector2.ZERO)
+	assert(g.mobs[0].life<443 and g.mobs[1].life<500 and g.mobs[2].life==500)
+	assert(g.bursts.front().plasma)
+	for w in [5,10,15,20]:
+		g.start()
+		g.wave=w
+		g.spawn(3)
+		var m=g.mobs.front()
+		m.p=g.pos+Vector2(200,0)
+		m.cd=1.0
+		g.boss_tick(m,0.1,100)
+		assert(m.attack=={5:"slam",10:"dash",15:"summon",20:"slam"}[w])
+		g.queue_redraw()
+		await process_frame
+		var aim=m.aim
+		g.boss_tick(m,0.5,100)
+		assert(m.aim==aim and g.hp==135)
+		g.boss_tick(m,0.41,100)
+		if w==5: assert(g.hp==107)
+		if w==10:
+			assert(m.dash)
+			g.boss_tick(m,0.4,100)
+			assert(g.hp==103 and m.p==aim)
+		if w==15: assert(g.mobs.size()==4 and g.bullets.size()==12)
+		if w==20:
+			g.hit(m,m.max)
+			g.boss_tick(m,0.2,100)
+			assert(m.phase==2 and m.attack=="dash")
+			g.boss_tick(m,0.91,100)
+			assert(m.dash and g.bullets.size()==18 and m.cd<3)
+	for i in 3:
+		g.hero=i
+		g.start()
+		g.gun=999
+		g.left=0
+		g.spawn(4)
+		var brute=g.mobs[0]
+		brute.p=g.pos+Vector2(270,0)
+		for frame in 235:
+			var p=brute.p
+			var prev=g.gait
+			var lift=brute.lift
+			g.tick(1.0/60,Vector2.LEFT if frame<60 else Vector2.ZERO)
+			assert(brute.p.distance_to(p)<0.73 and abs(prev-g.gait)<0.12 and abs(lift-brute.lift)<0.07)
+			if frame%15==0:
+				g.queue_redraw()
+				await process_frame
+		assert(g.gait==0 and brute.stride>0 and brute.lift==0)
+	print("0.5 OK")
+	quit(0)
