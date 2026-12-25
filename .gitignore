@@ -1,0 +1,13 @@
+# Godot 4
+.godot/
+export_credentials.cfg
+/build/
+*.pck
+*.exe
+*.log
+
+# Local editor and OS files
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
