@@ -148,6 +148,32 @@ func check():
 	g.mobs[0].p=g.pos+Vector2(30,0)
 	g.combat(0.1)
 	assert(g.kills==1)
+	# Кристалл: попавшие в зону мобы получают холодный синеватый оттенок.
+	g.start()
+	var base=[Color("b74158"),Color("95bb48"),Color("8260bd"),Color("eb423d")]
+	var ice=Color("7dccff")
+	assert(g.gear[1]==0)
+	for kind in 4:
+		var warm={"kind":kind,"p":g.pos+Vector2(60,0),"flash":0.0}
+		assert(not g.is_chilled(warm) and g.monster_tint(warm)==base[kind])
+	g.gear[1]=1
+	for kind in 4:
+		var cold_mob={"kind":kind,"p":g.pos+Vector2(60,0),"flash":0.0}
+		var cold=g.monster_tint(cold_mob)
+		assert(g.is_chilled(cold_mob) and cold==base[kind].lerp(ice,0.48))
+		assert(cold.b>base[kind].b and cold.r<base[kind].r)
+		cold_mob.flash=0.05
+		assert(g.monster_tint(cold_mob)==Color("edf4eb"))
+	var outside={"kind":2,"p":g.pos+Vector2(g.ice_radius()+1,0),"flash":0.0}
+	assert(not g.is_chilled(outside) and g.monster_tint(outside)==base[2])
+	outside.p=g.pos+Vector2(g.ice_radius()-1,0)
+	assert(g.is_chilled(outside))
+	g.gear[1]=2
+	outside.p=g.pos+Vector2(110,0)
+	assert(g.is_chilled(outside))
+	g.mobs=[{"kind":2,"p":g.pos+Vector2(60,0),"life":50.0,"max":50.0,"flash":0.0,"cd":1.2,"aim":g.pos}]
+	g.queue_redraw()
+	await process_frame
 	seed(42)
 	g.start()
 	var bosses=0

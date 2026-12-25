@@ -22,6 +22,7 @@ const BULLET_LIFE = 5.0
 const SHOOT_FIRST = 2.8
 const SHOOT_EVERY = 3.4
 const SHOOT_WINDOW = 0.55
+const ICE_TINT = Color("7dccff")
 var mode = "menu"
 var hero = 0
 var record = 0
@@ -331,6 +332,15 @@ func combat(dt):
 func ice_radius():
 	return min(185,95+gear[1]*14)
 
+func is_chilled(m):
+	return gear[1]>0 and pos.distance_to(m.p)<ice_radius()
+
+func monster_tint(m):
+	var tint=[Color("b74158"),Color("95bb48"),Color("8260bd"),Color("eb423d")][m.kind]
+	if m.flash>0: return WHITE
+	if is_chilled(m): tint=tint.lerp(ICE_TINT,0.48)
+	return tint
+
 func tick(dt,direction):
 	safe-=dt
 	note_time-=dt
@@ -350,7 +360,7 @@ func tick(dt,direction):
 		m.flash-=dt
 		var d=pos.distance_to(m.p)
 		var v=[75,123,52,70][m.kind]+wave*4
-		if gear[1]>0 and d<ice_radius(): v*=0.68
+		if is_chilled(m): v*=0.68
 		if m.kind==3:
 			m.cd-=dt
 			if m.cd>0.95: m.aim=pos
@@ -497,8 +507,7 @@ func monster(m):
 	var p=m.p.round()
 	var s=[3,2,4,6][k]
 	draw_circle(p+Vector2(0,s*3),s*4,Color(0,0,0,0.3))
-	var tint=[Color("b74158"),Color("95bb48"),Color("8260bd"),Color("eb423d")][k]
-	if m.flash>0: tint=WHITE
+	var tint=monster_tint(m)
 	if k==3 and m.cd<=0.95:
 		draw_circle(m.aim,70,Color(1,0.1,0.1,0.23))
 		draw_arc(m.aim,70,0,TAU,48,RED,2)
