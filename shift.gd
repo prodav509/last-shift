@@ -14,6 +14,66 @@ const WHITE = Color("edf4eb")
 const DARK = Color("09121d")
 const GREY = Color("9aafbd")
 const ITEM_COLORS = [Color("ff6b6b"),Color("4fd8ff"),Color("ffad5c"),Color("ffe066"),Color("c6d8e6"),Color("6fe0a0"),Color("66e5e0"),Color("ff6fa5")]
+const WEAPON_ROWS = [
+	[
+		"..000000000000000..",
+		"..011111111111110..",
+		"..011112222254410..",
+		"..022222222222220..",
+		"..000000000000000..",
+		"....04544022220....",
+		"....04546033320....",
+		"....0454600000.....",
+		"...045460.0..0.....",
+		"...045460..00......",
+		"..045460...........",
+	],
+	[
+		"........00000000000",
+		".....00000111111120",
+		".....02220000000000",
+		".000003440000000000",
+		"0455403330222222230",
+		"0454403330000000000",
+		"044540000555555550.",
+		".04546..0444444440.",
+		".04456..0646464640.",
+		"..0000..0000000000.",
+		"...................",
+	],
+	[
+		"...................",
+		"......02220..000...",
+		"....000000000020...",
+		"00000221122220...00",
+		"0222032222233011220",
+		"0344033333333022230",
+		"02330333333330...00",
+		"03330000000005440..",
+		"00000330454400000..",
+		"....3300054460.....",
+		"....330.005460.....",
+	],
+	[
+		"...................",
+		".....00000000000000",
+		"0000002111112222223",
+		"0633600000000000000",
+		"245664414441444141.",
+		"214.65515551555151.",
+		"0666600000000000000",
+		"0622603222223333332",
+		"0000000000000000000",
+		"...................",
+		"...................",
+	],
+]
+const WEAPON_PALETTES = [
+	[Color("09121d"),Color("d7e3ee"),Color("93aec4"),Color("4f6b82"),Color("ffbe51"),Color("ffe3a1"),Color("a86b2d")],
+	[Color("09121d"),Color("d7e3ee"),Color("90a7b8"),Color("536b7e"),Color("c47a3d"),Color("f0b06d"),Color("7d4827")],
+	[Color("09121d"),Color("d7e3ee"),Color("8aa6bc"),Color("405a70"),Color("66e5e0"),Color("c6fbf7"),Color("2b8d9a")],
+	[Color("09121d"),Color("ead6ff"),Color("a76bff"),Color("5c3ca6"),Color("c77dff"),Color("7de8ff"),Color("2d1f58")],
+]
 const BOXES = [Vector2(146,158),Vector2(808,164),Vector2(472,410),Vector2(154,400),Vector2(786,396),Vector2(476,141)]
 const PAUSE_CONTINUE = Rect2(236,326,236,46)
 const PAUSE_EXIT = Rect2(488,326,236,46)
@@ -39,12 +99,25 @@ const SHOTGUN_ARC = 0.58
 const SHOTGUN_TARGETS = 4
 const SHOTGUN_CD = 0.72
 const RIFLE_RANGE = 310.0
-const RIFLE_CD = 0.12
+const RIFLE_CD = 0.15
+const RIFLE_SHOT_SPEED = 560.0
+const RIFLE_SHOT_LIFE = 0.8
+const RIFLE_BASE_DAMAGE = 4.4
+const RIFLE_LEVEL_DAMAGE = 0.55
+const RIFLE_LASER_DAMAGE = 3.0
+const SHOT_HIT_RADIUS = [14.0,12.0,17.0,26.0]
 const RAIL_RANGE = 440.0
 const RAIL_WIDTH = 20.0
 const RAIL_CD = 1.05
 const RAIL_DROP_RATE = 0.03
 const RAIL_POP_TIME = 0.75
+const MAX_WAVES = 20
+const BOSS_WAVES = [5,10,15,20]
+const LATE_COUNT_PER_WAVE = 3
+const LATE_HEALTH_COEF = 0.24
+const LATE_SPEED_PER_WAVE = 15.5
+const SPAWN_BASE_FLOOR = 0.12
+const SPAWN_FLOOR = 0.04
 var mode = "menu"
 var hero = 0
 var record = 0
@@ -87,7 +160,9 @@ var bullets = []
 var rail_level = 0
 var rail_cd = 0.0
 var rail_pop = 0.0
+var rail_show = 0.0
 var beams = []
+var shots = []
 
 func _ready():
 	profile.load(save_path)
@@ -130,12 +205,14 @@ func start():
 	inventory_open = false
 	bullets.clear()
 	beams.clear()
+	shots.clear()
 	level_choices.clear()
 	choice_cursor = 0
 	pending_choices = 0
 	rail_level = 0
 	rail_cd = 0.0
 	rail_pop = 0.0
+	rail_show = 0.0
 	pos = Vector2(480,270)
 	face = Vector2.RIGHT
 	mobs.clear()
@@ -156,14 +233,28 @@ func start():
 	rest = 0
 	begin_wave()
 
+func wave_enemy_count():
+	return 8+wave*3+max(0,wave-10)*LATE_COUNT_PER_WAVE
+
+func wave_health_scale(w):
+	var late=max(0,w-10)
+	return 1.0+0.22*(w-1)+LATE_HEALTH_COEF*late*late
+
+func wave_speed_bonus(w):
+	return w*4.0+max(0,w-10)*LATE_SPEED_PER_WAVE
+
+func wave_spawn_delay():
+	var base=max(SPAWN_BASE_FLOOR,0.9-wave*0.059)
+	return max(SPAWN_FLOOR,base/(1.0+0.16*gear[3]))
+
 func begin_wave():
-	left = 8 + wave*3
+	left = wave_enemy_count()
 	spawn_cd = 0
 	boxes = BOXES.duplicate()
 	boxes.shuffle()
 	boxes.resize(4)
-	if wave%5==0: spawn(3)
-	notify("ВОЛНА %02d   /   10"%wave + ("    •    НАДЗИРАТЕЛЬ" if wave%5==0 else ""),GOLD)
+	if wave in BOSS_WAVES: spawn(3)
+	notify("ВОЛНА %02d   /   %d"%[wave,MAX_WAVES] + ("    •    НАДЗИРАТЕЛЬ" if wave in BOSS_WAVES else ""),GOLD)
 
 func notify(s,c):
 	notice = s
@@ -175,7 +266,9 @@ func finish(win):
 	inventory_open = false
 	bullets.clear()
 	beams.clear()
+	shots.clear()
 	rail_pop = 0.0
+	rail_show = 0.0
 	level_choices.clear()
 	pending_choices = 0
 	if win: unlock_mercenary()
@@ -205,10 +298,12 @@ func leave_to_menu():
 	effects.clear()
 	bullets.clear()
 	beams.clear()
+	shots.clear()
 	level_choices.clear()
 	choice_cursor = 0
 	pending_choices = 0
 	rail_pop = 0.0
+	rail_show = 0.0
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and mode=="run" and level_choices.is_empty(): mode="pause"
@@ -331,7 +426,7 @@ func spawn(kind):
 	var p = Vector2(randf_range(24,936),[75,470].pick_random())
 	if randf()<0.5: p = Vector2([24,936].pick_random(),randf_range(75,470))
 	if p.distance_to(pos)<240: p=Vector2(960,540)-p
-	var life = [17,12,52,410][kind]*(1.0+0.22*(wave-1))
+	var life = [17,12,52,410][kind]*wave_health_scale(wave)
 	var delay = SHOOT_FIRST if kind==2 else 2.5
 	mobs.append({"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p})
 
@@ -409,8 +504,9 @@ func fire_rifle(pace):
 	var target = nearest(pos,RIFLE_RANGE,[])
 	if target==null: return false
 	face=pos.direction_to(target.p)
-	effects.append([pos+face*15,target.p,Color("8de9ff"),0.055])
-	hit(target,3.6+0.5*level+gear[7]*3.0)
+	var muzzle=pos+face*15.0
+	shots.append({"p":muzzle,"v":face*RIFLE_SHOT_SPEED,"life":RIFLE_SHOT_LIFE,"damage":RIFLE_BASE_DAMAGE+RIFLE_LEVEL_DAMAGE*level+gear[7]*RIFLE_LASER_DAMAGE})
+	effects.append([muzzle,muzzle+face*11,Color("8de9ff"),0.055])
 	gun=RIFLE_CD/pace
 	return true
 
@@ -433,7 +529,14 @@ func fire_railgun(pace):
 	var start=pos+dir*16.0
 	beams.append({"a":start,"b":pos+dir*RAIL_RANGE,"t":0.24,"max":0.24})
 	rail_cd=RAIL_CD/pace
+	rail_show=0.28
 	return true
+
+func shot_victim(shot):
+	for m in mobs:
+		if shot.p.distance_to(m.p)<SHOT_HIT_RADIUS[m.kind]:
+			return m
+	return null
 
 func combat(dt):
 	gun-=dt
@@ -486,6 +589,7 @@ func tick(dt,direction):
 	safe-=dt
 	note_time-=dt
 	rail_pop=max(0.0,rail_pop-dt)
+	rail_show=max(0.0,rail_show-dt)
 	pos=(pos+direction*dt*(190.0+gear[6]*11.0)).clamp(Vector2(30,88),Vector2(930,462))
 	for f in effects.duplicate():
 		f[3]-=dt
@@ -499,12 +603,12 @@ func tick(dt,direction):
 			var roll=randf()
 			spawn(2 if wave>=3 and roll<0.2 else (1 if wave>=2 and roll<0.47 else 0))
 			left-=1
-			spawn_cd=(0.9-wave*0.059)/(1+0.16*gear[3])
+			spawn_cd=wave_spawn_delay()
 	combat(dt)
 	for m in mobs:
 		m.flash-=dt
 		var d=pos.distance_to(m.p)
-		var v=[75,123,52,70][m.kind]+wave*4
+		var v=[75,123,52,70][m.kind]+wave_speed_bonus(wave)
 		if is_chilled(m): v*=0.68
 		if m.kind==3:
 			m.cd-=dt
@@ -528,6 +632,17 @@ func tick(dt,direction):
 		if d<[19,17,25,34][m.kind]:
 			hurt([12,9,20,26][m.kind])
 			if mode!="run": return
+	for shot in shots.duplicate():
+		shot.p+=shot.v*dt
+		shot.life-=dt
+		if shot.life<=0 or shot.p.x<-12 or shot.p.x>972 or shot.p.y<-12 or shot.p.y>552:
+			shots.erase(shot)
+			continue
+		var victim=shot_victim(shot)
+		if victim!=null:
+			var damage=shot.damage
+			shots.erase(shot)
+			hit(victim,damage)
 	for b in bullets.duplicate():
 		b.p+=b.v*dt
 		b.life-=dt
@@ -557,7 +672,7 @@ func tick(dt,direction):
 					open_level_choice()
 					return
 	if left==0 and mobs.is_empty() and drops.is_empty():
-		if wave==10: finish(true)
+		if wave==MAX_WAVES: finish(true)
 		elif rest<=0: rest=5
 		else:
 			rest-=dt
@@ -700,6 +815,14 @@ func arena():
 		draw_line(a,b,Color(WHITE,0.95*fade),1.6)
 		draw_circle(a,5.0+4.0*fade,Color("e6c8ff",0.9*fade))
 		draw_circle(b,3.0+3.0*fade,Color("8be9ff",0.8*fade))
+	for shot in shots:
+		var dir=shot.v.normalized()
+		var tip=shot.p
+		glow(tip,18,Color("5fe7ff"))
+		draw_line(tip-dir*15.0,tip,Color("2fb9ef",0.36),8.0)
+		draw_line(tip-dir*15.0,tip,Color("5fe7ff"),4.6)
+		draw_line(tip-dir*10.0,tip,Color(WHITE),2.0)
+		draw_circle(tip,3.4,Color("effdff"))
 	for b in bullets:
 		var tail=b.p-b.v.normalized()*11
 		draw_line(tail,b.p,Color("ff5aa8",0.35),5.0)
@@ -718,8 +841,7 @@ func arena():
 	draw_circle(pos+Vector2(0,12),16,Color(0,0,0,0.35))
 	if safe<=0 or int(clock*19)%2==0:
 		worker(pos,3)
-		draw_line(pos+face*6,pos+face*24,DARK,9)
-		draw_line(pos+face*8,pos+face*23,GREY,4)
+		draw_held_weapon(pos+face*11.0,face.angle(),3 if rail_show>0.0 else hero,2)
 	if nearby()!=null:
 		var x=clamp(pos.x,97,863)
 		rect(x-88,pos.y-57,176,27,DARK)
@@ -731,7 +853,7 @@ func arena():
 	label(212,21,"УРОВЕНЬ   %d"%level,14,CYAN)
 	rect(212,29,112,7,Color("223845"))
 	rect(212,29,112.0*xp/(level+6),7,CYAN)
-	label(480,29,"ВОЛНА  %02d / 10"%wave,21,WHITE,0.5)
+	label(480,29,"ВОЛНА  %02d / %d"%[wave,MAX_WAVES],21,WHITE,0.5)
 	label(635,28,"ВРАГИ   %02d"%(left+mobs.size()),15,GREY)
 	label(777,28,"%d М"%coins,18,GOLD)
 	label(942,28,"ESC   II",15,GREY,1)
@@ -847,84 +969,29 @@ func draw_item_icon(i,p,dim):
 		draw_circle(e+Vector2(-3.4,-3.4),1.3,Color("e4d6ff",a))
 
 func draw_weapon_icon(id,p):
-	var x=p.x
-	var y=p.y
-	if id==0:
-		draw_colored_polygon(PackedVector2Array([Vector2(x-12,y-2),Vector2(x+2,y-2),Vector2(x-1,y+18),Vector2(x-16,y+18)]),DARK)
-		draw_colored_polygon(PackedVector2Array([Vector2(x-10,y+1),Vector2(x-2,y+1),Vector2(x-4,y+15),Vector2(x-13,y+15)]),Color("d29a52"))
-		draw_line(Vector2(x-11,y+6),Vector2(x-4,y+6),Color("8f5b27"),1.4)
-		draw_line(Vector2(x-12,y+11),Vector2(x-4,y+11),Color("8f5b27"),1.4)
-		draw_arc(Vector2(x-4,y+5),4.4,0,PI,10,DARK,1.8)
-		draw_rect(Rect2(x-21,y-14,42,13),DARK)
-		draw_rect(Rect2(x-20,y-13,39,10),Color("a9bfd2"))
-		draw_rect(Rect2(x-18,y-12,28,2),Color("e6f0f7"))
-		draw_rect(Rect2(x+15,y-13,4,10),Color("6f889f"))
-		draw_rect(Rect2(x-15,y-2,29,6),DARK)
-		draw_rect(Rect2(x-14,y-1,25,3),Color("61798f"))
-		for i in 3:
-			draw_line(Vector2(x-17+i*3,y-10),Vector2(x-17+i*3,y-5),Color("567189"),1.2)
-	elif id==1:
-		draw_colored_polygon(PackedVector2Array([Vector2(x-10,y-10),Vector2(x-17,y-10),Vector2(x-22,y-5),Vector2(x-26,y+8),Vector2(x-23,y+13),Vector2(x-15,y+13),Vector2(x-6,y+6),Vector2(x-4,y-4)]),DARK)
-		draw_colored_polygon(PackedVector2Array([Vector2(x-11,y-7),Vector2(x-18,y-6),Vector2(x-22,y-2),Vector2(x-24,y+7),Vector2(x-21,y+10),Vector2(x-16,y+10),Vector2(x-8,y+4),Vector2(x-7,y-4)]),Color("b06a3c"))
-		draw_line(Vector2(x-19,y-4),Vector2(x-22,y+6),Color("e0a467"),1.4)
-		draw_rect(Rect2(x-12,y-10,18,18),DARK)
-		draw_rect(Rect2(x-11,y-9,16,16),Color("5d7890"))
-		draw_rect(Rect2(x-9,y-8,12,2),Color("9db6ca"))
-		draw_rect(Rect2(x+3,y-10,23,8),DARK)
-		draw_rect(Rect2(x+4,y-9,21,6),Color("a9bfd2"))
-		draw_rect(Rect2(x+5,y-8,19,1),Color("e6f0f7"))
-		draw_rect(Rect2(x+3,y-1,23,8),DARK)
-		draw_rect(Rect2(x+4,y,21,6),Color("8da6bb"))
-		draw_rect(Rect2(x+5,y+1,19,1),Color("d7e4ef"))
-		draw_rect(Rect2(x+4,y+7,18,8),DARK)
-		draw_rect(Rect2(x+5,y+8,16,6),Color("c68147"))
-		draw_rect(Rect2(x+7,y+9,12,1),Color("f0bb80"))
-		draw_rect(Rect2(x+22,y-8,3,5),Color("607a92"))
-		draw_rect(Rect2(x+22,y+1,3,5),Color("607a92"))
-	elif id==2:
-		draw_colored_polygon(PackedVector2Array([Vector2(x-11,y-5),Vector2(x-24,y-2),Vector2(x-24,y+6),Vector2(x-11,y+6)]),DARK)
-		draw_colored_polygon(PackedVector2Array([Vector2(x-12,y-3),Vector2(x-21,y-1),Vector2(x-21,y+4),Vector2(x-12,y+4)]),Color("56758c"))
-		draw_line(Vector2(x-20,y),Vector2(x-13,y),Color("9fbccf"),1.2)
-		draw_colored_polygon(PackedVector2Array([Vector2(x-3,y+2),Vector2(x+7,y+2),Vector2(x+12,y+8),Vector2(x+10,y+18),Vector2(x+3,y+18),Vector2(x+0,y+10),Vector2(x-4,y+8)]),DARK)
-		draw_colored_polygon(PackedVector2Array([Vector2(x-1,y+4),Vector2(x+5,y+4),Vector2(x+9,y+9),Vector2(x+8,y+15),Vector2(x+5,y+15),Vector2(x+2,y+9),Vector2(x-1,y+8)]),Color("58cfd4"))
-		draw_rect(Rect2(x-12,y+3,9,13),DARK)
-		draw_rect(Rect2(x-10,y+4,5,10),Color("415c72"))
-		draw_rect(Rect2(x-16,y-10,25,15),DARK)
-		draw_rect(Rect2(x-15,y-9,23,13),Color("607e95"))
-		draw_rect(Rect2(x-12,y-8,18,2),Color("a8c2d5"))
-		draw_rect(Rect2(x+7,y-6,17,10),DARK)
-		draw_rect(Rect2(x+8,y-5,15,8),Color("47677e"))
-		draw_rect(Rect2(x+9,y-4,13,1),Color("7e9bb2"))
-		draw_rect(Rect2(x+10,y-3,17,6),DARK)
-		draw_rect(Rect2(x+11,y-2,16,4),Color("a9c1d4"))
-		draw_rect(Rect2(x+23,y-5,4,10),DARK)
-		draw_rect(Rect2(x+24,y-4,2,8),Color("7a95ab"))
-		draw_rect(Rect2(x+1,y-14,8,4),DARK)
-		draw_rect(Rect2(x+2,y-13,6,2),Color("7e9bb2"))
-		draw_rect(Rect2(x+15,y-11,3,6),DARK)
-		draw_arc(Vector2(x-5,y+8),4.2,0.15,PI-0.15,8,DARK,1.6)
-	elif id==3:
-		var violet=Color("c77dff")
-		var core=Color("7de8ff")
-		draw_colored_polygon(PackedVector2Array([Vector2(x-15,y-8),Vector2(x-24,y-4),Vector2(x-25,y+6),Vector2(x-12,y+9),Vector2(x-6,y+3),Vector2(x-7,y-6)]),DARK)
-		draw_colored_polygon(PackedVector2Array([Vector2(x-15,y-5),Vector2(x-22,y-2),Vector2(x-22,y+4),Vector2(x-13,y+6),Vector2(x-8,y+2),Vector2(x-10,y-4)]),Color("6240b5"))
-		draw_line(Vector2(x-21,y+3),Vector2(x-13,y+5),Color("9b78e8"),1.4)
-		draw_rect(Rect2(x-9,y-11,34,8),DARK)
-		draw_rect(Rect2(x-8,y-10,32,6),Color("a76bff"))
-		draw_rect(Rect2(x-6,y-9,27,2),Color("ead6ff"))
-		draw_rect(Rect2(x-9,y+3,34,8),DARK)
-		draw_rect(Rect2(x-8,y+4,32,6),Color("8554e8"))
-		draw_rect(Rect2(x-6,y+8,27,1),Color("ddc2ff"))
-		draw_line(Vector2(x-7,y),Vector2(x+23,y),Color(core,0.22),9.0)
-		draw_line(Vector2(x-7,y),Vector2(x+23,y),Color(core,0.95),3.0)
-		draw_line(Vector2(x-6,y),Vector2(x+22,y),Color(WHITE,0.95),1.2)
-		for off in [-1,8,17]:
-			draw_rect(Rect2(x+off-1,y-5,3,10),DARK)
-			draw_rect(Rect2(x+off,y-4,1,8),Color("e2cbff"))
-		draw_circle(Vector2(x-14,y),7.0,DARK)
-		draw_circle(Vector2(x-14,y),5.4,violet)
-		draw_circle(Vector2(x-15.5,y-1),2.0,Color(WHITE))
-		draw_circle(Vector2(x+24,y),2.4,Color(core))
+	var rows=WEAPON_ROWS[id]
+	var pal=WEAPON_PALETTES[id]
+	var px=3
+	var x0=round(p.x-rows[0].length()*px/2.0)
+	var y0=round(p.y-rows.size()*px/2.0)
+	for yy in rows.size():
+		var row=rows[yy]
+		for xx in row.length():
+			if row[xx]!=".":
+				rect(x0+xx*px,y0+yy*px,px,px,pal[int(row[xx])])
+
+func draw_held_weapon(p,ang,id,px=2):
+	var rows=WEAPON_ROWS[id]
+	var pal=WEAPON_PALETTES[id]
+	var cols=rows[0].length()
+	var flip=1.0 if cos(ang)>=0.0 else -1.0
+	draw_set_transform(p,ang,Vector2(px,px*flip))
+	for yy in rows.size():
+		var row=rows[yy]
+		for xx in row.length():
+			if row[xx]!=".":
+				draw_rect(Rect2(xx-cols/2.0,yy-rows.size()/2.0,1.0,1.0),pal[int(row[xx])])
+	draw_set_transform(Vector2.ZERO)
 
 func weapon_badge(r,level,c):
 	var bx=r.position.x+r.size.x-34
@@ -1198,7 +1265,7 @@ func menu():
 	label(155,57,"СКЛАД   07     /     23:50",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
-	label(59,274,"Переживи 10 волн до рассвета.",19)
+	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)
 	for i in HERO.size():
 		hero_row(i)
 	var ready=hero_unlocked(hero)

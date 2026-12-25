@@ -279,34 +279,45 @@ func check():
 	assert(is_equal_approx(sg3.life,100.0-shotgun_damage) and is_equal_approx(sg4.life,100.0-shotgun_damage))
 	assert(sg_out_arc.life==100.0 and sg_out_arc2.life==100.0 and sg_out_range.life==100.0)
 	assert(is_equal_approx(g.gun,0.72/(1.0+0.032)) and g.effects.size()==5)
-	# Автомат Наёмника: частые одиночные атаки, усиления работают и с новым оружием.
+	# Автомат Наёмника: летящие снаряды, пониженный темп и повышенный урон за попадание.
 	g.record=0
 	g.boss10=true
 	g.hero=2
 	g.start()
 	assert(g.cap==100 and g.boss10)
+	assert(is_equal_approx(g.RIFLE_CD,0.15) and is_equal_approx(g.RIFLE_SHOT_SPEED,560.0))
+	g.left=0
 	g.mobs.clear()
 	g.effects.clear()
+	g.shots.clear()
 	var rifle_target=dummy(g,g.pos+Vector2(150,0))
 	var rifle_far=dummy(g,g.pos+Vector2(200,0))
 	g.combat(0.01)
-	var rifle_damage=3.6+0.5*1
-	assert(is_equal_approx(rifle_target.life,100.0-rifle_damage) and rifle_far.life==100.0)
-	assert(is_equal_approx(g.gun,0.12/1.032))
-	var rifle_first_hp=rifle_target.life
+	var rifle_damage=4.4+0.55*1
+	assert(rifle_target.life==100.0 and rifle_far.life==100.0)
+	assert(g.shots.size()==1 and is_equal_approx(g.gun,0.15/1.032))
+	var rifle_shot=g.shots[0]
+	assert(is_equal_approx(rifle_shot.v.length(),560.0) and rifle_shot.v.x>0.0 and is_equal_approx(rifle_shot.v.y,0.0))
+	assert(is_equal_approx(rifle_shot.damage,rifle_damage))
+	g.gun=999.0
 	g.combat(0.05)
-	assert(is_equal_approx(rifle_target.life,rifle_first_hp))
-	g.combat(0.07)
-	assert(is_equal_approx(rifle_target.life,100.0-2.0*rifle_damage) and rifle_far.life==100.0)
+	assert(rifle_target.life==100.0 and g.shots.size()==1)
+	for step in 20:
+		g.tick(0.05,Vector2.ZERO)
+		if rifle_target.life<100.0: break
+	assert(is_equal_approx(rifle_target.life,100.0-rifle_damage) and rifle_far.life==100.0)
+	assert(g.shots.is_empty())
+	g.start()
+	g.left=0
 	g.mobs.clear()
 	g.effects.clear()
-	g.gun=0.0
 	g.gear[7]=2
 	g.gear[3]=2
 	var rifle_buffed=dummy(g,g.pos+Vector2(150,0))
 	g.combat(0.01)
-	assert(is_equal_approx(rifle_buffed.life,100.0-(3.6+0.5*1+2*3.0)))
-	assert(is_equal_approx(g.gun,0.12/(1.0+0.12*2+0.032)))
+	assert(rifle_buffed.life==100.0 and g.shots.size()==1)
+	assert(is_equal_approx(g.shots[0].damage,4.4+0.55*1+2*3.0))
+	assert(is_equal_approx(g.gun,0.15/(1.0+0.12*2+0.032)))
 	# Рельсотрон: второй слот, пробитие линии, улучшение повтора и анимация.
 	g.record=0
 	g.boss10=false
@@ -333,6 +344,7 @@ func check():
 		assert(is_equal_approx(rail_targets[k].life,100.0-rail_damage))
 	assert(rail_targets[4].life==100.0 and rail_off.life==100.0)
 	assert(g.beams.size()==1 and is_equal_approx(g.rail_cd,1.05/1.032) and g.gun>998.0)
+	assert(is_equal_approx(g.rail_show,0.28))
 	g.grant_railgun()
 	assert(g.rail_level==2 and is_equal_approx(g.rail_pop,0.75))
 	for m in rail_targets:
@@ -384,7 +396,7 @@ func check():
 	var bosses=0
 	var last=0
 	var picks=0
-	for i in 30000:
+	for i in 60000:
 		if g.wave!=last:
 			last=g.wave
 			print("wave ",last," hp ",g.hp," gear ",g.gear)
@@ -410,4 +422,4 @@ func check():
 	print("level choices ",picks)
 	print("railgun level ",g.rail_level)
 	print(g.mode," kills ",g.kills," bosses ",bosses)
-	quit(0 if g.mode=="won" and bosses==2 and g.kills==247 and picks==18 and g.rail_level==1 else 1)
+	quit(0 if g.mode=="won" and g.wave==20 and bosses==4 and g.kills==959 and picks==42 and g.level==43 and g.rail_level==3 else 1)
