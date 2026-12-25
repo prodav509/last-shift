@@ -194,13 +194,22 @@ func check():
 	g.mobs=[{"kind":2,"p":g.pos+Vector2(60,0),"life":50.0,"max":50.0,"flash":0.0,"cd":1.2,"aim":g.pos}]
 	g.queue_redraw()
 	await process_frame
-	# 0.4: три разных спрайта героев, покадровая анимация и камера расширенного склада.
-	assert(g.HERO_FRAMES.size()==3 and g.HERO_PALETTES.size()==3)
-	assert(g.HERO_PALETTES[0]!=g.HERO_PALETTES[1] and g.HERO_PALETTES[1]!=g.HERO_PALETTES[2])
-	assert(g.HERO_FRAMES[0][0][0].length()==13 and g.HERO_FRAMES[1][0][0].length()==15 and g.HERO_FRAMES[2][0][0].length()==13)
+	# Прежняя компактная модель 11×12 у всех героев; окраска своя, кадры ходьбы — под старый силуэт.
+	assert(g.HERO_FRAMES.size()==3 and g.HERO_FRAMES[0]==g.HERO_IDLE)
+	for fr in 3:
+		assert(g.HERO_FRAMES[fr].size()==12)
+		for row in g.HERO_FRAMES[fr]: assert(row.length()==11)
+	for fr in [1,2]:
+		assert(g.HERO_FRAMES[fr].slice(0,10)==g.HERO_IDLE.slice(0,10))
+		assert(g.HERO_FRAMES[fr].slice(10)!=g.HERO_IDLE.slice(10))
+	assert(g.HERO_FRAMES[1].slice(10)!=g.HERO_FRAMES[2].slice(10))
+	var coats={}
 	for hi in 3:
-		assert(g.HERO_FRAMES[hi].size()==3)
-		for fr in 3: assert(g.HERO_FRAMES[hi][fr].size()==14)
+		var old_pal=g.hero_palette(hi)
+		assert(old_pal.size()==6 and old_pal[0]==g.DARK and old_pal[4]==g.CYAN and old_pal[5]==Color("977261"))
+		assert(old_pal[1]==g.HERO_COAT[hi] and old_pal[2]==g.HERO_COAT[hi].lightened(0.45) and old_pal[3]==Color("435466"))
+		coats[old_pal[1]]=true
+	assert(coats.size()==3)
 	g.start()
 	assert(g.pos==Vector2(590,330) and g.cam==Vector2(110,60))
 	g.pos=Vector2(1150,582)
