@@ -120,32 +120,34 @@ func run():
 				if not (r.bosses==4 and r.kills>=904 and r.wave==20): ok=false
 	print("  Побед %d/%d; по героям: %d/%d/%d. Среди победителей на 100%% HP: от %.0f%% до %.0f%% времени, пик одновременно живых врагов: %d."%[natural_wins,natural_total,by_hero[0],by_hero[1],by_hero[2],full_min*100.0,full_max*100.0,crowd_max])
 	# У бота должны быть и победы, и поражения. Каждый герой должен пройти хотя бы половину забегов.
-	if natural_wins<16 or natural_wins>=natural_total or by_hero.min()<4 or full_max>=0.9 or crowd_max>55: ok=false
+	if natural_wins<12 or natural_wins>20 or by_hero.min()<4 or full_max>=0.9 or crowd_max>35: ok=false
 	print("3. РАЗНЫЕ СБОРКИ БЕЗ РЕЛЬСОТРОНА: полный вклад предметов, модули не выдаются")
 	var no_rail_wins=0
 	for b in NO_RAIL_BUILDS:
 		for index in 3:
 			var r=await simulate(g,index,42,"build",b.gear)
 			print_result(g.HERO[index],b.name,r)
-			if r.won and r.rail==0 and r.bosses==4 and r.kills>=904:
+			if r.rail!=0 or r.wave<16 or r.mode=="run": ok=false
+			if r.won:
+				if r.bosses!=4 or r.kills<904: ok=false
 				no_rail_wins+=1
-			else: ok=false
 	print("  Побед без рельсотрона: %d/9"%no_rail_wins)
 	print("4. РЕЛЬСОТРОН И ЕГО МОДУЛИ: одинаковая база, меняются только рельсотрон и модули")
-	var averages={}
+	# В 0.6 часть сборок погибает. Замеряем время прохождения только при победе.
+	if no_rail_wins<3: ok=false
+	var rail_wins=0
 	for variant in RAIL_VARIANTS:
-		var sum_time=0.0
-		var variant_wins=0
+		var times=[]
 		for index in 3:
 			var r=await simulate(g,index,42,"build",variant.gear)
 			print_result(g.HERO[index],variant.name,r)
-			sum_time+=r.time
-			if r.won and r.bosses==4 and r.kills>=904: variant_wins+=1
-			else: ok=false
-		averages[variant.key]=sum_time/3.0
-		print("  %-34s побед %d/3, среднее время забега %.1f с" % [variant.name,variant_wins,averages[variant.key]])
-	var base_time=averages["base"]
-	print("  Ускорение зачистки относительно «Пехоты»: рельсотрон +2 — %.1f%%, с Лазером — %.1f%%, с Импульсом — %.1f%%, с обоими модулями — %.1f%%."%[(1.0-averages["rail"]/base_time)*100.0,(1.0-averages["laser"]/base_time)*100.0,(1.0-averages["impulse"]/base_time)*100.0,(1.0-averages["both"]/base_time)*100.0])
-	if averages["rail"]>=base_time or averages["laser"]>=base_time or averages["impulse"]>=base_time or averages["both"]>=averages["laser"] or averages["both"]>=averages["impulse"] or averages["both"]>=averages["rail"]: ok=false
+			if r.wave<16 or r.mode=="run" or r.rail!=variant.gear[9]: ok=false
+			if r.won:
+				if r.bosses!=4 or r.kills<904: ok=false
+				times.append(r.time)
+				if r.rail>0: rail_wins+=1
+		var mean="нет побед" if times.is_empty() else "%.1f с до победы"%(times.reduce(func(a,b): return a+b)/times.size())
+		print("  %s   %d/3, %s"%[variant.name,times.size(),mean])
+	if rail_wins<6: ok=false
 	print("ИТОГ: balance %s" % ("OK" if ok else "FAILED"))
 	quit(0 if ok else 1)

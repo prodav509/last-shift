@@ -21,19 +21,19 @@ func check():
 	g.coins=0
 	g.pos=g.boxes.front()
 	g.buy()
-	assert(g.price()==100 and g.boxes.size()==4)
+	assert(g.price()==7 and g.boxes.size()==4)
 	g.coins=1000
 	for i in 3:
 		g.wave=i+1
 		g.begin_wave()
-		assert(g.price()==100+8*i)
+		assert(g.price()==[7.0,7.56,8.12][i])
 		g.pos=g.boxes[0]
 		g.buy()
 		if g.pending_weapon>=0: g.resolve_weapon(2)
-		assert(g.price()==108+8*i)
-	assert(g.coins==676)
+		assert(g.price()==[7.56,8.12,8.68][i])
+	assert(g.coins==977.32)
 	g.start()
-	assert(g.price()==100 and g.coins==100)
+	assert(g.price()==7 and g.coins==7)
 	var doubles=0
 	var rail=0
 	var plasma=0
@@ -105,7 +105,7 @@ func check():
 		for item in g.roll_choices(): assert(item<7)
 	g.offer_weapon(3)
 	press(g,KEY_1)
-	assert(g.weapons==[3,1] and g.weapon_damage(3,1)==57)
+	assert(g.weapons==[3,1] and is_equal_approx(g.weapon_damage(3,1),57*0.93))
 	g.offer_weapon(4)
 	press(g,KEY_2)
 	assert(g.weapons==[3,4])
@@ -115,9 +115,9 @@ func check():
 		g.mobs.back().life=500
 		g.mobs.back().p=g.pos+offset
 	g.combat(0.01)
-	assert(g.shots.size()==1 and g.beams.size()==1 and g.mobs[0].life==443)
+	assert(g.shots.size()==1 and g.beams.size()==1 and is_equal_approx(g.mobs[0].life,500-57*0.93))
 	for i in 6: g.tick(0.04,Vector2.ZERO)
-	assert(g.mobs[0].life<443 and g.mobs[1].life<500 and g.mobs[2].life==500)
+	assert(g.mobs[0].life<500-57*0.93 and g.mobs[1].life<500 and g.mobs[2].life==500)
 	assert(g.bursts.front().plasma)
 	for w in [5,10,15,20]:
 		g.start()
@@ -178,5 +178,50 @@ func check():
 	assert(g.threat()==3)
 	g.start()
 	assert(g.upgrades==0 and g.threat()==0)
-	print("0.5.1 OK")
+	for direction in [Vector2.UP,Vector2.LEFT,Vector2.RIGHT,Vector2.DOWN]:
+		g.start()
+		g.left=0
+		g.spawn(0)
+		g.mobs[0].p=g.pos-direction*90
+		g.tick(0.016,direction)
+		assert(g.facing==direction and g.face.dot(direction)<-0.99)
+		g.tick(0.016,Vector2.ZERO)
+		assert(g.facing==direction)
+		g.queue_redraw()
+		await process_frame
+	for entry in [[5,1,"cross"],[10,1,"fan"],[15,2,"mines"],[20,2,"cross"]]:
+		g.start()
+		g.wave=entry[0]
+		g.spawn(3)
+		var boss=g.mobs[0]
+		assert(boss.max>410*g.wave_health_scale(g.wave)*1.5)
+		boss.p=g.pos+Vector2(230,0)
+		boss.pattern=entry[1]
+		boss.cd=1.0
+		g.boss_tick(boss,0.10,100)
+		assert(boss.attack==entry[2] and g.hp==g.cap)
+		g.queue_redraw()
+		await process_frame
+		g.boss_tick(boss,0.91,100)
+		if entry[2]=="fan":
+			assert(g.bullets.size()==7 and g.hp==g.cap)
+		else:
+			assert(g.hp==g.cap-29)
+			assert(g.bursts.size()==(2 if entry[2]=="cross" else 5))
+			g.safe=0
+			boss.pattern=entry[1]
+			boss.cd=1.0
+			g.boss_tick(boss,0.1,100)
+			g.pos+=Vector2(80,80)
+			g.boss_tick(boss,0.91,100)
+			assert(g.hp==g.cap-29)
+	g.start()
+	for i in 20:
+		g.opened=i
+		g.coins=g.price()
+		g.boxes=[g.pos]
+		g.buy()
+		assert(g.coins==0 and g.opened==i+1)
+		if g.pending_weapon>=0: g.resolve_weapon(2)
+	print("0.6 OK")
 	quit(0)

@@ -126,7 +126,7 @@ func check():
 	assert(g.level_choices.is_empty())
 	for i in 9:
 		assert(g.gear[i]==before_mouse[i]+(1 if i==offered_mouse[2] else 0))
-	# Здоровье 0.4: Аптечка лечит по 0.10 за уровень, новый уровень — +8 HP и +4 к запасу.
+	# Аптечка лечит по 0.095 за уровень, новый уровень — +8 HP и +4 к запасу.
 	g.start()
 	g.left=0
 	g.mobs.clear()
@@ -135,7 +135,7 @@ func check():
 	g.gear[5]=10
 	g.xp=6
 	g.tick(0.033,Vector2.ZERO)
-	assert(g.level==2 and g.cap==144 and is_equal_approx(g.hp,59.0))
+	assert(g.level==2 and g.cap==144 and is_equal_approx(g.hp,58.95))
 	assert(g.gear[8]==0 and g.gear[7]==0)
 	press(g,KEY_1)
 	assert(g.level_choices.is_empty())
@@ -205,14 +205,14 @@ func check():
 		coats[old_pal[1]]=true
 	assert(coats.size()==3)
 	g.start()
-	assert(g.pos==Vector2(590,330) and g.cam==Vector2(110,60))
-	g.pos=Vector2(1150,582)
+	assert(g.pos==Vector2(720,420) and g.cam.is_equal_approx(g.pos-Vector2(g.VIEW_W,g.VIEW_H)/2))
+	g.pos=Vector2(1410,762)
 	g.update_camera()
-	assert(g.cam==Vector2(220,120))
+	assert(g.cam.is_equal_approx(Vector2(g.WORLD_W-g.VIEW_W,g.WORLD_H-g.VIEW_H)))
 	g.pos=Vector2(30,88)
 	g.update_camera()
 	assert(g.cam==Vector2.ZERO)
-	g.pos=Vector2(590,330)
+	g.pos=Vector2(720,420)
 	g.update_camera()
 	assert(g.BOXES.size()==12)
 	for bp in g.BOXES:
@@ -302,7 +302,7 @@ func check():
 	var pistol_target=dummy(g,g.pos+Vector2(100,0))
 	var pistol_other=dummy(g,g.pos+Vector2(-100,0))
 	g.combat(0.01)
-	assert(is_equal_approx(pistol_target.life,100.0-(13.0+1.0)) and pistol_other.life==100.0)
+	assert(is_equal_approx(pistol_target.life,100.0-14*0.93) and pistol_other.life==100.0)
 	assert(is_equal_approx(g.gun,0.36/(1.0+0.032)) and g.beams.is_empty())
 	# Дробовик Грузчика: конус вблизи, не больше четырёх целей за выстрел.
 	g.record=150
@@ -318,7 +318,7 @@ func check():
 	var sg_out_arc2=dummy(g,g.pos+Vector2(120,110))
 	var sg_out_range=dummy(g,g.pos+Vector2(230,0))
 	g.combat(0.01)
-	var shotgun_damage=13.0+1.2*1.0
+	var shotgun_damage=14.2*0.93
 	assert(is_equal_approx(sg1.life,100.0-shotgun_damage) and is_equal_approx(sg2.life,100.0-shotgun_damage))
 	assert(is_equal_approx(sg3.life,100.0-shotgun_damage) and is_equal_approx(sg4.life,100.0-shotgun_damage))
 	assert(sg_out_arc.life==100.0 and sg_out_arc2.life==100.0 and sg_out_range.life==100.0)
@@ -337,7 +337,7 @@ func check():
 	var rifle_target=dummy(g,g.pos+Vector2(150,0))
 	var rifle_far=dummy(g,g.pos+Vector2(200,0))
 	g.combat(0.01)
-	var rifle_damage=4.4+0.55*1
+	var rifle_damage=(4.4+0.55*1)*0.93
 	assert(rifle_target.life==100.0 and rifle_far.life==100.0)
 	assert(g.shots.size()==1 and is_equal_approx(g.gun,0.15/1.032))
 	assert(g.attack_kick>0.0)
@@ -362,8 +362,8 @@ func check():
 	var rifle_buffed=dummy(g,g.pos+Vector2(150,0))
 	g.combat(0.01)
 	assert(rifle_buffed.life==100.0 and g.shots.size()==1)
-	assert(is_equal_approx(g.shots[0].damage,4.4+0.55*1))
-	assert(is_equal_approx(g.gun,0.15/(1.0+0.12*2+0.032)))
+	assert(is_equal_approx(g.shots[0].damage,(4.4+0.55*1)*0.93))
+	assert(is_equal_approx(g.gun,0.15/(1.0+0.11*2+0.032)))
 	# Рельсотрон: второй слот, пробитие линии, улучшение повтора и анимация.
 	g.record=0
 	g.boss10=false
@@ -385,7 +385,7 @@ func check():
 		rail_targets.append(dummy(g,g.pos+Vector2(40+50*k,0)))
 	var rail_off=dummy(g,g.pos+Vector2(90,30))
 	g.combat(0.01)
-	var rail_damage=18.0+10.0*1+1.0
+	var rail_damage=29*0.93
 	for k in 4:
 		assert(is_equal_approx(rail_targets[k].life,100.0-rail_damage))
 	assert(rail_targets[4].life==100.0 and rail_off.life==100.0)
@@ -401,7 +401,7 @@ func check():
 	g.rail_cd=0.0
 	g.beams.clear()
 	g.combat(0.01)
-	var rail_damage2=18.0+10.0*2+1.0
+	var rail_damage2=39*0.93
 	for k in 5:
 		assert(is_equal_approx(rail_targets[k].life,100.0-rail_damage2))
 	assert(rail_off.life==100.0 and g.beams.size()==1)
@@ -413,8 +413,8 @@ func check():
 	var both_front=dummy(g,g.pos+Vector2(110,0))
 	var both_back=dummy(g,g.pos+Vector2(230,0))
 	g.combat(0.01)
-	assert(is_equal_approx(both_front.life,100.0-14.0-29.0))
-	assert(is_equal_approx(both_back.life,100.0-29.0))
+	assert(is_equal_approx(both_front.life,100.0-43*0.93))
+	assert(is_equal_approx(both_back.life,100.0-29*0.93))
 	assert(g.gun>0.0 and g.rail_cd>0.0 and g.beams.size()==1)
 	# Модули рельсотрона: без оружия не выпадают и не предлагаются.
 	g.start()
@@ -453,10 +453,10 @@ func check():
 	for k in 3:
 		dummy(g,g.pos+Vector2(90+90*k,0))
 	g.combat(0.01)
-	var laser_rail_damage=18.0+10.0*1+1.0+2.0*6.0
+	var laser_rail_damage=41*0.93
 	assert(is_equal_approx(g.mobs[0].life,100.0-laser_rail_damage))
 	assert(is_equal_approx(g.mobs[1].life,100.0-laser_rail_damage))
-	assert(is_equal_approx(g.rail_cd,1.05/(1.032*(1.0+0.10*3.0))))
+	assert(is_equal_approx(g.rail_cd,1.05/(1.032*(1.0+0.09*3.0))))
 	# Громила: появляется только с 11-й волны, доля растёт, удар по области можно переждать вне круга.
 	g.start()
 	g.wave=10
