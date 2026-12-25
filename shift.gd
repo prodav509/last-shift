@@ -15,6 +15,13 @@ const ITEM_COLORS = [Color("ff6b6b"),Color("4fd8ff"),Color("ffad5c"),Color("ffe0
 const BOXES = [Vector2(146,158),Vector2(808,164),Vector2(472,410),Vector2(154,400),Vector2(786,396),Vector2(476,141)]
 const PAUSE_CONTINUE = Rect2(236,326,236,46)
 const PAUSE_EXIT = Rect2(488,326,236,46)
+const LEVEL_CARDS = [Rect2(66,176,264,246),Rect2(348,176,264,246),Rect2(630,176,264,246)]
+const BULLET_SPEED = 150.0
+const BULLET_DAMAGE = 10
+const BULLET_LIFE = 5.0
+const SHOOT_FIRST = 2.8
+const SHOOT_EVERY = 3.4
+const SHOOT_WINDOW = 0.55
 var mode = "menu"
 var hero = 0
 var record = 0
@@ -48,6 +55,10 @@ var sounds = []
 var mute = false
 var test_mode = false
 var inventory_open = false
+var level_choices = []
+var choice_cursor = 0
+var pending_choices = 0
+var bullets = []
 
 func _ready():
 	profile.load("user://shift.cfg")
@@ -75,6 +86,10 @@ func start():
 	if record < COST[hero]: return
 	mode = "run"
 	inventory_open = false
+	bullets.clear()
+	level_choices.clear()
+	choice_cursor = 0
+	pending_choices = 0
 	pos = Vector2(480,270)
 	face = Vector2.RIGHT
 	mobs.clear()
@@ -112,6 +127,9 @@ func notify(s,c):
 func finish(win):
 	mode = "won" if win else "dead"
 	inventory_open = false
+	bullets.clear()
+	level_choices.clear()
+	pending_choices = 0
 	bank_kills()
 	sound(4 if win else 2)
 
@@ -129,9 +147,13 @@ func leave_to_menu():
 	mobs.clear()
 	drops.clear()
 	effects.clear()
+	bullets.clear()
+	level_choices.clear()
+	choice_cursor = 0
+	pending_choices = 0
 
 func _notification(what):
-	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and mode=="run": mode="pause"
+	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and mode=="run" and level_choices.is_empty(): mode="pause"
 
 func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -144,6 +166,8 @@ func _input(e):
 		elif mode in ["won","dead"]:
 			if k==KEY_R: start()
 			if k in [KEY_ESCAPE,KEY_ENTER]: mode="menu"
+		elif mode in ["run","pause"] and not level_choices.is_empty():
+			choice_key(k)
 		elif k==KEY_T and mode in ["run","pause"]:
 			inventory_open = not inventory_open
 		elif k==KEY_Q and (mode=="pause" or inventory_open):
@@ -158,6 +182,11 @@ func _input(e):
 			if e.position.x<58 or e.position.x>453: return
 			if e.position.y>390 and e.position.y<455: start()
 			elif e.position.y>305 and e.position.y<390: hero=(hero+(2 if e.position.x<263 else 1))%3
+		elif mode in ["run","pause"] and not level_choices.is_empty():
+			for i in LEVEL_CARDS.size():
+				if LEVEL_CARDS[i].has_point(e.position):
+					choose_item(i)
+					break
 		elif mode=="pause" and not inventory_open:
 			if PAUSE_CONTINUE.has_point(e.position): mode="run"
 			elif PAUSE_EXIT.has_point(e.position): leave_to_menu()
@@ -185,12 +214,52 @@ func buy():
 	notify(["","Обычный","Редкий","Эпический"][rank]+"  •  "+LOOT[item]+" +%d   /   "%rank+DESC[item],[WHITE,WHITE,CYAN,Color("d89aff")][rank])
 	sound(4)
 
+func choice_key(k):
+	if k in [KEY_LEFT,KEY_A]:
+		choice_cursor=(choice_cursor+level_choices.size()-1)%level_choices.size()
+	elif k in [KEY_RIGHT,KEY_D]:
+		choice_cursor=(choice_cursor+1)%level_choices.size()
+	elif k==KEY_1:
+		choose_item(0)
+	elif k==KEY_2:
+		choose_item(1)
+	elif k==KEY_3:
+		choose_item(2)
+	elif k in [KEY_ENTER,KEY_SPACE,KEY_E]:
+		choose_item(choice_cursor)
+
+func roll_choices():
+	var pool_size = 8 if record>=50 else 7
+	var pool = range(pool_size)
+	pool.shuffle()
+	return pool.slice(0,3)
+
+func open_level_choice():
+	if pending_choices<=0 or not level_choices.is_empty(): return
+	pending_choices-=1
+	level_choices=roll_choices()
+	choice_cursor=0
+	sound(3)
+
+func choose_item(i):
+	if level_choices.is_empty() or i<0 or i>=level_choices.size(): return
+	var item=level_choices[i]
+	gear[item]+=1
+	level_choices.clear()
+	choice_cursor=0
+	sound(4)
+	if pending_choices>0:
+		open_level_choice()
+	else:
+		notify("Уровень %d   •   %s +1"%[level,LOOT[item]],CYAN)
+
 func spawn(kind):
 	var p = Vector2(randf_range(24,936),[75,470].pick_random())
 	if randf()<0.5: p = Vector2([24,936].pick_random(),randf_range(75,470))
 	if p.distance_to(pos)<240: p=Vector2(960,540)-p
 	var life = [17,12,52,410][kind]*(1.0+0.22*(wave-1))
-	mobs.append({"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":2.5,"aim":p})
+	var delay = SHOOT_FIRST if kind==2 else 2.5
+	mobs.append({"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p})
 
 func hit(m,damage):
 	m.life-=damage
@@ -218,6 +287,13 @@ func nearest(p,limit,skip):
 			limit=d
 			best=m
 	return best
+
+func fire_bullet(m):
+	var from=m.p
+	var dir=from.direction_to(pos)
+	if dir==Vector2.ZERO: dir=Vector2.RIGHT
+	bullets.append({"p":from,"v":dir*BULLET_SPEED,"life":BULLET_LIFE})
+	effects.append([from,from+dir*16,Color("ff8fc7"),0.12])
 
 func combat(dt):
 	gun-=dt
@@ -283,9 +359,29 @@ func tick(dt,direction):
 				effects.append([m.aim,m.aim,RED,0.3])
 				m.cd=3.0
 		if mode!="run": return
-		m.p=m.p.move_toward(pos,v*dt)
+		if m.kind==2:
+			m.cd-=dt
+			if m.cd<=0:
+				fire_bullet(m)
+				m.cd=SHOOT_EVERY
+			if d>210:
+				m.p=m.p.move_toward(pos,v*dt)
+			elif d<150:
+				m.p=(m.p-m.p.direction_to(pos)*v*0.75*dt).clamp(Vector2(24,75),Vector2(936,466))
+		else:
+			m.p=m.p.move_toward(pos,v*dt)
 		if d<[19,17,25,34][m.kind]:
 			hurt([12,9,20,26][m.kind])
+			if mode!="run": return
+	for b in bullets.duplicate():
+		b.p+=b.v*dt
+		b.life-=dt
+		if b.life<=0 or b.p.x<0 or b.p.x>960 or b.p.y<0 or b.p.y>540:
+			bullets.erase(b)
+		elif pos.distance_to(b.p)<14:
+			bullets.erase(b)
+			effects.append([b.p,b.p+b.v.normalized()*10,Color("ff9bd0"),0.12])
+			hurt(BULLET_DAMAGE)
 			if mode!="run": return
 	for drop in drops.duplicate():
 		if pos.distance_to(drop[0])<78+gear[0]*64 or (left==0 and mobs.is_empty()):
@@ -296,12 +392,15 @@ func tick(dt,direction):
 				hp=min(cap,hp+0.32*gear[5])
 				drops.erase(drop)
 				sound(1)
-				if xp>=level+6:
+				while xp>=level+6:
 					xp-=level+6
 					level+=1
 					cap+=4
 					hp=min(cap,hp+16)
-					notify("Уровень %d   /   Урон +1   •   Здоровье +4"%level,CYAN)
+					pending_choices+=1
+				if pending_choices>0:
+					open_level_choice()
+					return
 	if left==0 and mobs.is_empty() and drops.is_empty():
 		if wave==10: finish(true)
 		elif rest<=0: rest=5
@@ -316,7 +415,7 @@ func held(a,b):
 
 func _process(delta):
 	clock+=delta
-	if mode=="run" and not inventory_open:
+	if mode=="run" and not inventory_open and level_choices.is_empty():
 		var dir=Vector2(held(KEY_D,KEY_RIGHT)-held(KEY_A,KEY_LEFT),held(KEY_S,KEY_DOWN)-held(KEY_W,KEY_UP))
 		tick(min(delta,0.05),dir.normalized())
 	queue_redraw()
@@ -408,6 +507,10 @@ func monster(m):
 	if k==1: rows=["0.......0","10..0..01","110111011","011222110",".0033300.","..01110..",".00...00."]
 	if k>=2: rows=["01..0..10","021111120",".0111110.","110333011","210000012","110222011","000111000","10.000.01","..00.00.."]
 	sprite(p+Vector2(0,round(sin(clock*8+p.x)*2)),rows,[DARK,tint,tint.lightened(0.36),GOLD],s)
+	if k==2 and m.cd<=SHOOT_WINDOW:
+		var charge=clamp(1.0-m.cd/SHOOT_WINDOW,0.0,1.0)
+		draw_arc(p,25+charge*5,0,TAU,28,Color("ff6bb5",0.35+0.4*charge),2.0)
+		draw_circle(p+Vector2(0,-4),2.0+2.5*charge,Color("ffe27a",0.55+0.35*charge))
 	if k==3:
 		rect(330,76,300,9,DARK)
 		rect(330,76,300*m.life/m.max,9,RED)
@@ -433,6 +536,13 @@ func arena():
 			draw_circle(blade,8,WHITE)
 			draw_circle(blade,4,DARK)
 	for m in mobs: monster(m)
+	for b in bullets:
+		var tail=b.p-b.v.normalized()*11
+		draw_line(tail,b.p,Color("ff5aa8",0.35),5.0)
+		glow(b.p,12,Color("ff5aa8"))
+		draw_circle(b.p,6.0,DARK)
+		draw_circle(b.p,4.8,Color("ff6bb5"))
+		draw_circle(b.p,2.4,Color("fff1fa"))
 	for f in effects:
 		if f[0]==f[1]:
 			draw_arc(f[0],70 if f[2]==RED else ice_radius(),0,TAU,64,f[2],5)
@@ -648,6 +758,75 @@ func pause_button(r,text,c):
 	rect(x,y,4,h,c)
 	label(x+w/2.0+2,y+h/2.0+7,text,19,c,0.5)
 
+func wrap_text(s,max_width,size):
+	var font=ThemeDB.fallback_font
+	var lines=[]
+	var line=""
+	for word in s.split(" "):
+		var candidate=word if line=="" else line+" "+word
+		if line=="" or font.get_string_size(candidate,HORIZONTAL_ALIGNMENT_LEFT,-1,size).x<=max_width:
+			line=candidate
+		else:
+			lines.append(line)
+			line=word
+	if line!="": lines.append(line)
+	return lines
+
+func level_card(slot,item,chosen):
+	var r=LEVEL_CARDS[slot]
+	var x=r.position.x
+	var y=r.position.y
+	var w=r.size.x
+	var h=r.size.y
+	var tint=ITEM_COLORS[item]
+	var edge=0.9 if chosen else 0.4
+	if chosen:
+		rect(x-3,y-3,w+6,h+6,Color(tint,0.10))
+		rect(x+3,y+5,w,h,Color(0,0,0,0.3))
+		rect(x,y,w,h,Color("163044"))
+		draw_rect(r,Color(tint,0.95),false,2)
+		rect(x,y,w,4,tint)
+	else:
+		rect(x+2,y+3,w,h,Color(0,0,0,0.22))
+		rect(x,y,w,h,Color("102333"))
+		draw_rect(r,Color("285068"),false,1)
+		rect(x,y,w,3,Color(tint,0.45))
+	var bx=x+12
+	var by=y+12
+	rect(bx,by,30,26,Color("0a1825"))
+	draw_rect(Rect2(bx,by,30,26),Color(tint,edge),false,1)
+	label(bx+15,by+19,str(slot+1),16,tint if chosen else GREY,0.5)
+	var cx=x+w/2.0
+	var cy=y+58
+	glow(Vector2(cx,cy),44 if chosen else 30,tint)
+	rect(cx-34,cy-34,68,68,Color("091724"))
+	draw_rect(Rect2(cx-34,cy-34,68,68),Color(tint,edge),false,1)
+	draw_item_icon(item,Vector2(cx,cy),false)
+	label(cx,y+128,LOOT[item],25,WHITE if chosen else Color("dbe7ef"),0.5)
+	var old=gear[item]
+	var preview="Новый предмет  →  +1" if old==0 else "Сейчас +%d  →  станет +%d"%[old,old+1]
+	label(cx,y+153,preview,15,tint,0.5)
+	var lines=wrap_text(DESC[item],w-24,12)
+	for j in range(min(lines.size(),2)):
+		label(cx,y+183+j*17,lines[j],12,Color("b7cbd9") if chosen else GREY,0.5)
+	if chosen:
+		rect(x+12,y+h-37,w-24,26,Color(tint,0.16))
+		draw_rect(Rect2(x+12,y+h-37,w-24,26),Color(tint,0.75),false,1)
+		label(cx,y+h-19,"ENTER  —  ВЗЯТЬ",14,tint,0.5)
+	else:
+		label(cx,y+h-19,"ВЗЯТЬ   [ %d ]"%(slot+1),13,Color("6f8ba1"),0.5)
+
+func level_offer():
+	rect(0,0,960,540,Color(0.02,0.04,0.07,0.9))
+	glow(Vector2(480,92),215,GOLD)
+	label(480,52,"СКЛАД  07   /   ПОВЫШЕНИЕ УРОВНЯ",13,Color("93afc2"),0.5)
+	label(480,112,"НОВЫЙ УРОВЕНЬ  %d"%level,42,GOLD,0.5)
+	label(480,147,"Выбери один предмет — он отправится в инвентарь",17,Color("c3d3de"),0.5)
+	for slot in range(level_choices.size()):
+		level_card(slot,level_choices[slot],slot==choice_cursor)
+	label(480,463,"1 – 3   выбрать      •      ← →   двигать выбор      •      ENTER   взять",14,GREY,0.5)
+	label(480,489,"или кликни мышкой по карточке      •      СМЕНА НА ПАУЗЕ",13,Color("7f9bb0"),0.5)
+
 func menu():
 	rect(0,0,960,540,Color("0a1421"))
 	for i in 15:
@@ -704,6 +883,9 @@ func _draw():
 		return
 	warehouse()
 	arena()
+	if not level_choices.is_empty():
+		level_offer()
+		return
 	if inventory_open:
 		inventory()
 		return

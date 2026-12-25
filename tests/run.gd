@@ -80,6 +80,68 @@ func check():
 	assert(g.mode=="dead" and not g.inventory_open)
 	g.start()
 	assert(not g.inventory_open and g.owned_items()==0)
+	# Уровень: игра встаёт на паузу и предлагает три разных предмета.
+	g.left=0
+	g.drops=[[g.pos,8]]
+	var cap_before=g.cap
+	g.tick(0.033,Vector2.ZERO)
+	assert(g.level==2 and g.cap==cap_before+4 and g.hp==g.cap)
+	assert(g.level_choices.size()==3)
+	assert(g.level_choices[0]!=g.level_choices[1] and g.level_choices[0]!=g.level_choices[2] and g.level_choices[1]!=g.level_choices[2])
+	for item in g.level_choices: assert(item>=0 and item<=6)
+	var offered=g.level_choices.duplicate()
+	var before_upgrade=g.gear.duplicate()
+	g.queue_redraw()
+	await process_frame
+	var hold_pos=g.pos
+	var hold_xp=g.xp
+	g._process(0.5)
+	assert(g.pos==hold_pos and g.xp==hold_xp and g.level_choices.size()==3)
+	press(g,KEY_RIGHT)
+	assert(g.choice_cursor==1)
+	press(g,KEY_2)
+	assert(g.level_choices.is_empty())
+	for i in 8:
+		assert(g.gear[i]==before_upgrade[i]+(1 if i==offered[1] else 0))
+	# Второй выбор: стрелка влево зацикливается, выбор можно сделать мышкой.
+	g.xp=g.level+6-1
+	g.drops=[[g.pos,2]]
+	g.tick(0.033,Vector2.ZERO)
+	assert(g.level==3 and g.level_choices.size()==3)
+	var offered_mouse=g.level_choices.duplicate()
+	var before_mouse=g.gear.duplicate()
+	g.queue_redraw()
+	await process_frame
+	press(g,KEY_LEFT)
+	assert(g.choice_cursor==2)
+	click(g,Vector2(762,299))
+	assert(g.level_choices.is_empty())
+	for i in 8:
+		assert(g.gear[i]==before_mouse[i]+(1 if i==offered_mouse[2] else 0))
+	# Фиолетовый стрелок не стреляет сразу, пуля летит медленнее героя.
+	g.start()
+	g.gun=999.0
+	g.left=0
+	g.mobs.clear()
+	g.bullets.clear()
+	g.spawn(2)
+	var shooter=g.mobs[0]
+	assert(shooter.kind==2 and is_equal_approx(shooter.cd,2.8))
+	shooter.p=g.pos+Vector2(180,0)
+	var start_hp=g.hp
+	for i in 50: g.tick(0.05,Vector2.ZERO)
+	assert(g.bullets.is_empty() and g.hp==start_hp)
+	assert(abs(shooter.p.x-(g.pos.x+180))<0.01)
+	for i in 10: g.tick(0.05,Vector2.ZERO)
+	assert(g.bullets.size()==1)
+	var shot=g.bullets[0]
+	assert(is_equal_approx(shot.v.length(),150.0) and shot.v.x<0 and abs(shot.v.y)<0.01)
+	assert(shooter.cd>3.0 and shooter.cd<=3.4)
+	for i in 60:
+		g.tick(0.05,Vector2.ZERO)
+		if g.hp<start_hp: break
+	assert(g.hp==start_hp-10 and g.bullets.is_empty() and g.safe>0)
+	g.start()
 	g.gear[1]=1
 	g.gear[2]=1
 	g.spawn(0)
@@ -90,6 +152,7 @@ func check():
 	g.start()
 	var bosses=0
 	var last=0
+	var picks=0
 	for i in 30000:
 		if g.wave!=last:
 			last=g.wave
@@ -103,6 +166,16 @@ func check():
 		if g.rest>0 and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
 		if g.nearby()!=null and g.coins>=g.price(): g.buy()
 		g.tick(0.033,g.pos.direction_to(goal))
+		while not g.level_choices.is_empty():
+			var offer=g.level_choices.duplicate()
+			assert(offer.size()==3 and offer[0]!=offer[1] and offer[0]!=offer[2] and offer[1]!=offer[2])
+			var item=offer[0]
+			var old=g.gear[item]
+			press(g,KEY_ENTER)
+			assert(g.gear[item]==old+1)
+			picks+=1
 		if g.mode!="run": break
+	assert(g.level==1+picks)
+	print("level choices ",picks)
 	print(g.mode," kills ",g.kills," bosses ",bosses)
-	quit(0 if g.mode=="won" and bosses==2 and g.kills==247 else 1)
+	quit(0 if g.mode=="won" and bosses==2 and g.kills==247 and picks==18 else 1)
