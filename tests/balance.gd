@@ -119,7 +119,8 @@ func run():
 				crowd_max=max(crowd_max,r.max_alive)
 				if not (r.bosses==4 and r.kills>=904 and r.wave==20): ok=false
 	print("  Побед %d/%d; по героям: %d/%d/%d. Среди победителей на 100%% HP: от %.0f%% до %.0f%% времени, пик одновременно живых врагов: %d."%[natural_wins,natural_total,by_hero[0],by_hero[1],by_hero[2],full_min*100.0,full_max*100.0,crowd_max])
-	if natural_wins<22 or by_hero[0]<7 or by_hero[1]<7 or by_hero[2]<7 or full_max>=0.9 or crowd_max>55: ok=false
+	# У бота должны быть и победы, и поражения. Каждый герой должен пройти хотя бы половину забегов.
+	if natural_wins<16 or natural_wins>=natural_total or by_hero.min()<4 or full_max>=0.9 or crowd_max>55: ok=false
 	print("3. РАЗНЫЕ СБОРКИ БЕЗ РЕЛЬСОТРОНА: полный вклад предметов, модули не выдаются")
 	var no_rail_wins=0
 	for b in NO_RAIL_BUILDS:

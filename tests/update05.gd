@@ -57,6 +57,28 @@ func check():
 		g.choose_item(0)
 	assert(g.bonus("blade")==3 and g.bonus("saw_crit")==3)
 	for i in 500: assert(not "blade" in g.roll_bonus(4))
+	for h in 3:
+		g.hero=h
+		g.start()
+		for roll in 1000:
+			var id=g.box_weapon(roll/1000.0)
+			assert(id in [-1,h,3,4])
+		for other in 3:
+			if other==h: continue
+			g.offer_weapon(other)
+			assert(g.pending_weapon==-1 and g.weapons==[h,-1])
+			g.pending_weapon=other
+			g.resolve_weapon(0)
+			assert(g.weapons==[h,-1] and g.pending_weapon==-1)
+		g.offer_weapon(h)
+		g.resolve_weapon(0)
+		g.offer_weapon(3)
+		g.offer_weapon(4)
+		g.resolve_weapon(0)
+		assert(g.weapons==[4,3])
+		g.offer_weapon(g.box_weapon(0.15))
+		g.resolve_weapon(1)
+		assert(g.weapons==[4,h] and g.ranks[h]==2)
 	g.hero=1
 	g.start()
 	g.offer_weapon(3)
@@ -76,14 +98,14 @@ func check():
 	g.offer_weapon(4)
 	press(g,KEY_1)
 	assert(g.ranks[4]==2)
-	g.offer_weapon(0)
+	g.offer_weapon(1)
 	press(g,KEY_2)
-	assert(g.weapons==[4,0] and g.rail_level==0)
+	assert(g.weapons==[4,1] and g.rail_level==0)
 	for i in 100:
 		for item in g.roll_choices(): assert(item<7)
 	g.offer_weapon(3)
 	press(g,KEY_1)
-	assert(g.weapons==[3,0] and g.weapon_damage(3,1)==57)
+	assert(g.weapons==[3,1] and g.weapon_damage(3,1)==57)
 	g.offer_weapon(4)
 	press(g,KEY_2)
 	assert(g.weapons==[3,4])
@@ -142,5 +164,19 @@ func check():
 				g.queue_redraw()
 				await process_frame
 		assert(g.gait==0 and brute.stride>0 and brute.lift==0)
-	print("0.5 OK")
+	g.start()
+	g.upgrades=40
+	g.wave=10
+	assert(g.threat()==0)
+	g.wave=11
+	assert(g.threat()==1)
+	g.wave=20
+	assert(g.threat()==10)
+	g.hurt(10)
+	assert(is_equal_approx(g.safe,0.48))
+	g.upgrades=12
+	assert(g.threat()==3)
+	g.start()
+	assert(g.upgrades==0 and g.threat()==0)
+	print("0.5.1 OK")
 	quit(0)

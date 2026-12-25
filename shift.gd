@@ -229,6 +229,7 @@ const BONUS_LABELS={
 	"laser":"+10 урона лучом","rail_speed":"+12% к темпу луча","rail_crit":"+5 п. п. крита луча",
 	"cycle":"+15% к темпу рельсотрона","pierce":"+1 пробитая цель"
 }
+var upgrades=0
 var perks={}
 var offers=[]
 var opened=0
@@ -333,6 +334,7 @@ func start():
 	pending_weapon=-1
 	held_id=hero
 	perks.clear()
+	upgrades=0
 	offers.clear()
 	ice_cd=0.0
 	saw_angle=0.0
@@ -501,16 +503,22 @@ func weapon_color(id):
 func box_weapon(roll):
 	if roll<RAIL_DROP_RATE: return 3
 	if roll<RAIL_DROP_RATE+PLASMA_DROP_RATE: return 4
-	if roll<0.20: return randi_range(0,2)
+	if roll<0.20: return hero
 	return -1
 
+func weapon_allowed(id):
+	return id==hero or id in [3,4]
+
 func offer_weapon(id):
+	if not weapon_allowed(id): return
 	pending_weapon=id
 	if not weapons.has(id) and weapons.has(-1): resolve_weapon(weapons.find(-1))
 
 func resolve_weapon(slot):
 	var id=pending_weapon
-	if id<0: return
+	if not weapon_allowed(id):
+		pending_weapon=-1
+		return
 	var duplicate=weapons.has(id)
 	if slot==2:
 		pending_weapon=-1
@@ -585,6 +593,7 @@ func choose_item(i):
 	if level_choices.is_empty() or i<0 or i>=level_choices.size(): return
 	var item=level_choices[i]
 	gear[item]+=1
+	upgrades+=1
 	for key in offers[i]:
 		perks[key]=bonus(key)+1
 		if key=="capacity":
@@ -670,10 +679,14 @@ func hit(m,damage):
 		for i in 5:
 			effects.append([m.p,m.p+Vector2.RIGHT.rotated(randf()*TAU)*randf_range(8,24),RED,0.16])
 
+## После десятой волны каждый шаг угрозы требует четырёх выбранных карточек.
+func threat():
+	return mini(clampi(wave-10,0,10),int(upgrades/4.0))
+
 func hurt(n):
 	if safe>0: return
 	hp-=n
-	safe=0.64
+	safe=0.64-0.016*threat()
 	hurt_anim=0.28
 	sound(2)
 	if hp<=0: finish(false)
@@ -894,7 +907,7 @@ func tick(dt,direction):
 		var d=pos.distance_to(m.p)
 		var v=[75,123,52,70,40][m.kind]+wave_speed_bonus(wave)
 		if m.kind==4: v=40.0+wave*2.6+max(0,wave-10)*11.0
-		if is_chilled(m): v*=0.68-0.04*bonus("slow")
+		if is_chilled(m): v*=(0.68-0.04*bonus("slow"))*(1+0.035*threat())
 		if m.kind==3:
 			boss_tick(m,dt,v)
 			if mode!="run": return
@@ -925,7 +938,7 @@ func tick(dt,direction):
 		else:
 			m.p=m.p.move_toward(pos,v*dt)
 		if pos.distance_to(m.p)<[19,17,25,34,32][m.kind]:
-			hurt([12,9,20,26,18][m.kind])
+			hurt([12,9,20,26,18][m.kind]+threat())
 			if mode!="run": return
 	for shot in shots.duplicate():
 		shot.p+=shot.v*dt
@@ -961,7 +974,7 @@ func tick(dt,direction):
 				resources%=10
 				coins+=14*amount
 				xp+=amount
-				hp=min(cap,hp+PICKUP_HEAL*gear[5]+0.12*bonus("heal"))
+				hp=min(cap,hp+(PICKUP_HEAL*gear[5]+0.12*bonus("heal"))*(1-0.065*threat()))
 
 				drops.erase(drop)
 				sound(1)
@@ -1121,6 +1134,122 @@ func boss_warning(m):
 		draw_arc(m.p,40+40*m.cd,0,TAU,48,RARITY_EPIC,4)
 		label(m.p.x,m.p.y-39,"ПРИЗЫВ" if m.attack=="summon" else "ИМПУЛЬС",14,WHITE,0.5)
 
+# Корпуса, оружие и подвижные детали боссов рисуются отдельными слоями.
+const WARDEN=[
+	".....00000.....",
+	"....0222220....",
+	"....0111110....",
+	"...003333300...",
+	"....0544450....",
+	".0000303030000.",
+	"022110333011220",
+	"011121000121110",
+	"033011545110330",
+	"031031141130130",
+	"010033111330010",
+	"000000444000000",
+	"...031000130...",
+	"...0330.0330...",
+	"..03330.03330..",
+	"..00000.00000.."]
+const RAM=[
+	".......00000.......",
+	"0....002222200....0",
+	"05..03111111130..50",
+	"0540033211123300450",
+	".05403033333030450.",
+	".05440100000104450.",
+	"..054305444503450..",
+	"..003313000313300..",
+	".02211113331111220.",
+	"0311022130312201130",
+	"0330301111111030330",
+	"010.00403030400.010",
+	"000..055000550..000",
+	"......00...00......"]
+const SUMMONER=[
+	"......0......",
+	".....020.....",
+	"....02120....",
+	"...0211120...",
+	"..021333120..",
+	"..010000010..",
+	".01005450010.",
+	".01300000310.",
+	"0111300031110",
+	"0032154512300",
+	"..031141130..",
+	"..013141310..",
+	".01331413310.",
+	".01301110310.",
+	"010.01310.010",
+	"00..01310..00",
+	"....01.10....",
+	"....0...0...."]
+const CORE=[
+	"....00000....",
+	"..003222300..",
+	".03110001130.",
+	".03102220130.",
+	"0310211120130",
+	"0202155512020",
+	"0202154512020",
+	"0202155512020",
+	"0310211120130",
+	".03102220130.",
+	".03110001130.",
+	"..003222300..",
+	"....00000...."]
+
+func boss_sprite(m):
+	var p=m.p.round()
+	var t=anim_time
+	var tint={5:RED,10:GOLD,15:RARITY_EPIC,20:RED if m.phase==2 else CYAN}[wave]
+	if is_chilled(m): tint=tint.lerp(ICE_TINT,0.42)
+	if m.flash>0: tint=WHITE
+	var pal=[DARK,tint,tint.lightened(0.44),Color("48536b"),Color("ff9735"),WHITE]
+	var charge=clamp(1.0-m.cd/0.95,0.0,1.0) if m.attack!="" else 0.0
+	match wave:
+		5:
+			# Бронированный надзиратель заносит кувалду перед ударом.
+			var body=p+Vector2(0,2*sin(t*5))
+			var hammer=body+Vector2(31,-5-22*smoothstep(0.0,0.8,charge))
+			sprite(hammer+Vector2(0,14),["030","030","030","030","030","030","030","030","030"],pal,3)
+			sprite(body,WARDEN,pal,4)
+			sprite(hammer,["000000000","032222230","031131130","034343430","033333330","000000000"],pal,4)
+		10:
+			# Таран пригибается перед рывком. Из сопел вырывается пламя.
+			var body=p+Vector2(0,5*charge+sin(t*12))
+			var axis=p.direction_to(m.aim) if m.dash or m.attack=="dash" else p.direction_to(pos)
+			for side in [-1,1]:
+				var jet=body+axis.orthogonal()*17*side
+				var end=jet-axis*((65 if m.dash else 25)+12*charge+3*sin(t*22))
+				draw_line(jet,end,RED,10)
+				draw_line(jet,end+axis*5,GOLD,5)
+			sprite(body,RAM,pal,4)
+		15:
+			# Парящий капюшон и два независимых кристалла.
+			var body=p+Vector2(0,4*sin(t*3))
+			draw_arc(body+Vector2(0,-12),23,0,TAU,32,tint,2)
+			sprite(body,SUMMONER,pal,4)
+			for side in [-1,1]:
+				var orb=body+Vector2(side*(31+charge*6),sin(t*4+side)*6-12*charge)
+				glow(orb,20+charge*10,tint)
+				sprite(orb,["..2..",".212.","21512","21112",".212.","..1.."],pal,3)
+		20:
+			# На второй фазе раскрывается броня реактора.
+			var overload=m.phase==2
+			var radius=37 if overload else 31
+			glow(p,54,tint)
+			for i in 4:
+				var a=t*(1.55 if overload else 0.62)+i*PI/2
+				draw_arc(p,radius,a-0.56,a+0.56,14,DARK,10)
+				draw_arc(p,radius,a-0.54,a+0.54,14,tint,4)
+				var node=p+Vector2.RIGHT.rotated(a)*radius
+				sprite(node,[".000.","03130","01510","03130",".000."],pal,3)
+			sprite(p,CORE,pal,4)
+			draw_circle(p,4+2*sin(t*7),WHITE)
+
 func monster(m):
 	var k=m.kind
 	var p=m.p.round()
@@ -1129,7 +1258,8 @@ func monster(m):
 	var tint=monster_tint(m)
 	if k==3:
 		boss_warning(m)
-		if m.flash<=0: tint={5:RED,10:GOLD,15:RARITY_EPIC,20:RED if m.phase==2 else CYAN}.get(wave,RED)
+		boss_sprite(m)
+		return
 
 	if k==4 and m.cd<=BRUTE_WINDUP:
 		var charge=clamp(1.0-m.cd/BRUTE_WINDUP,0.0,1.0)
@@ -1138,14 +1268,10 @@ func monster(m):
 		draw_arc(m.aim,max(2.0,BRUTE_RADIUS*m.cd/BRUTE_WINDUP),0,TAU,64,Color("ffd166"),4.0)
 	var rows=[".0.....0.",".10...01.",".0111110.","012111110","003303300","010000010","010222010","0.01110.0","..00.00.."]
 	if k==1: rows=["0.......0","10..0..01","110111011","011222110",".0033300.","..01110..",".00...00."]
-	if k==2 or k==3: rows=["01..0..10","021111120",".0111110.","110333011","210000012","110222011","000111000","10.000.01","..00.00.."]
+	if k==2: rows=["01..0..10","021111120",".0111110.","110333011","210000012","110222011","000111000","10.000.01","..00.00.."]
 	if k==4:
 		brute_sprite(m,tint)
 		return
-	if k==3:
-		if wave==10: rows=["00.....00","010...010","021000120","011111110","003333300","010000010","021111120","002222200",".0000000."]
-		if wave==15: rows=["....2....",".0.121.0.","01..1..10","021000120",".0133310.","..01010..",".01.2.10.","01..1..10","0...0...0"]
-		if wave==20: rows=["0...2...0","01.212.10",".1100011.","210222012","110232011","210222012",".1100011.","01.212.10","0...2...0"]
 	sprite(p+Vector2(0,sin(anim_time*8)*2),rows,[DARK,tint,tint.lightened(0.36),GOLD],s)
 
 	if k==2 and m.cd<=SHOOT_WINDOW:
@@ -1257,6 +1383,7 @@ func arena_hud():
 			rect(330,76,300,9,DARK)
 			rect(330,76,300*m.life/m.max,9,RED)
 			label(480,104,BOSS_NAMES.get(wave,"БОСС")+("   /   ФАЗА %d"%m.phase if wave==20 else ""),13,WHITE,0.5)
+	if threat()>0: label(933,94,"УГРОЗА   %d / 10"%threat(),14,GOLD,1)
 	if rest>0: label(480,124,"Передышка   •   %d"%ceil(rest),18,GOLD,0.5)
 	if note_time>0:
 		rect(0,500,960,40,DARK)
@@ -1688,7 +1815,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.5",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.5.1",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)
