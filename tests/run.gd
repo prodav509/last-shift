@@ -6,6 +6,12 @@ func press(g,key):
 	e.physical_keycode=key
 	e.pressed=true
 	g._input(e)
+func click(g,at):
+	var e=InputEventMouseButton.new()
+	e.button_index=1
+	e.pressed=true
+	e.position=at
+	g._input(e)
 func check():
 	var g=load("res://warehouse.tscn").instantiate()
 	root.add_child(g)
@@ -32,6 +38,37 @@ func check():
 	assert(not g.inventory_open and g.mode=="pause")
 	press(g,KEY_ESCAPE)
 	assert(g.mode=="run")
+	press(g,KEY_Q)
+	assert(g.mode=="run")
+	press(g,KEY_ESCAPE)
+	assert(g.mode=="pause")
+	g.queue_redraw()
+	await process_frame
+	click(g,Vector2(354,349))
+	assert(g.mode=="run")
+	press(g,KEY_ESCAPE)
+	g.kills=4
+	g.wave=7
+	press(g,KEY_Q)
+	assert(g.mode=="menu" and not g.inventory_open and g.record==4)
+	assert(g.boxes.is_empty() and g.mobs.is_empty() and g.drops.is_empty() and g.effects.is_empty())
+	g.record=0
+	g.start()
+	assert(g.mode=="run" and g.wave==1 and g.kills==0 and not g.inventory_open)
+	press(g,KEY_T)
+	assert(g.inventory_open)
+	g.kills=3
+	press(g,KEY_Q)
+	assert(g.mode=="menu" and not g.inventory_open and g.record==3)
+	g.record=0
+	g.start()
+	press(g,KEY_ESCAPE)
+	g.kills=2
+	click(g,Vector2(606,349))
+	assert(g.mode=="menu" and g.record==2)
+	g.record=0
+	g.start()
+	assert(g.mode=="run" and g.kills==0 and g.wave==1)
 	g.pos=g.boxes[0]
 	g.buy()
 	assert(g.coins==0 and g.boxes.size()==3 and g.owned_items()==1)
@@ -69,4 +106,3 @@ func check():
 		if g.mode!="run": break
 	print(g.mode," kills ",g.kills," bosses ",bosses)
 	quit(0 if g.mode=="won" and bosses==2 and g.kills==247 else 1)
-

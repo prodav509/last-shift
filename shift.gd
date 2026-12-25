@@ -13,6 +13,8 @@ const DARK = Color("09121d")
 const GREY = Color("9aafbd")
 const ITEM_COLORS = [Color("ff6b6b"),Color("4fd8ff"),Color("ffad5c"),Color("ffe066"),Color("c6d8e6"),Color("6fe0a0"),Color("66e5e0"),Color("ff6fa5")]
 const BOXES = [Vector2(146,158),Vector2(808,164),Vector2(472,410),Vector2(154,400),Vector2(786,396),Vector2(476,141)]
+const PAUSE_CONTINUE = Rect2(236,326,236,46)
+const PAUSE_EXIT = Rect2(488,326,236,46)
 var mode = "menu"
 var hero = 0
 var record = 0
@@ -110,11 +112,23 @@ func notify(s,c):
 func finish(win):
 	mode = "won" if win else "dead"
 	inventory_open = false
+	bank_kills()
+	sound(4 if win else 2)
+
+func bank_kills():
 	record += kills
 	if not test_mode:
 		profile.set_value("stats","kills",record)
 		profile.save("user://shift.cfg")
-	sound(4 if win else 2)
+
+func leave_to_menu():
+	bank_kills()
+	inventory_open = false
+	mode = "menu"
+	boxes.clear()
+	mobs.clear()
+	drops.clear()
+	effects.clear()
 
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and mode=="run": mode="pause"
@@ -132,15 +146,21 @@ func _input(e):
 			if k in [KEY_ESCAPE,KEY_ENTER]: mode="menu"
 		elif k==KEY_T and mode in ["run","pause"]:
 			inventory_open = not inventory_open
+		elif k==KEY_Q and (mode=="pause" or inventory_open):
+			leave_to_menu()
 		elif inventory_open:
 			if k in [KEY_ESCAPE,KEY_P]: inventory_open = false
 		elif k in [KEY_ESCAPE,KEY_P]:
 			mode="pause" if mode=="run" else "run"
 		elif mode=="run" and k==KEY_E: buy()
-	if e is InputEventMouseButton and e.pressed and e.button_index==1 and mode=="menu":
-		if e.position.x<58 or e.position.x>453: return
-		if e.position.y>390 and e.position.y<455: start()
-		elif e.position.y>305 and e.position.y<390: hero=(hero+(2 if e.position.x<263 else 1))%3
+	if e is InputEventMouseButton and e.pressed and e.button_index==1:
+		if mode=="menu":
+			if e.position.x<58 or e.position.x>453: return
+			if e.position.y>390 and e.position.y<455: start()
+			elif e.position.y>305 and e.position.y<390: hero=(hero+(2 if e.position.x<263 else 1))%3
+		elif mode=="pause" and not inventory_open:
+			if PAUSE_CONTINUE.has_point(e.position): mode="run"
+			elif PAUSE_EXIT.has_point(e.position): leave_to_menu()
 
 func price():
 	return 7+3*int((wave-1)/2.0)
@@ -614,7 +634,19 @@ func inventory():
 		item_card(i,x,y,cw,ch,i<gear.size() and gear[i]>0)
 	rect(px+28,py+ph-32,pw-56,1,Color("214052"))
 	label(px+30,py+ph-13,"Предметы выпадают из ящиков за монеты",13,GREY,0)
+	label(px+pw-174,py+ph-13,"Q — ВЫЙТИ В МЕНЮ",13,CYAN,1)
 	label(px+pw-30,py+ph-13,"СМЕНА НА ПАУЗЕ",13,GOLD,1)
+
+func pause_button(r,text,c):
+	var x = r.position.x
+	var y = r.position.y
+	var w = r.size.x
+	var h = r.size.y
+	rect(x+2,y+3,w,h,Color(0,0,0,0.28))
+	rect(x,y,w,h,Color("112638"))
+	draw_rect(r,Color(c,0.6),false,2)
+	rect(x,y,4,h,c)
+	label(x+w/2.0+2,y+h/2.0+7,text,19,c,0.5)
 
 func menu():
 	rect(0,0,960,540,Color("0a1421"))
@@ -680,8 +712,9 @@ func _draw():
 		label(480,207,{"pause":"ПАУЗА","dead":"СМЕНА ПРОВАЛЕНА","won":"РАССВЕТ"}[mode],46,GOLD,0.5)
 		label(480,256,"Волна %d     /     Убийств %d     /     Уровень %d"%[wave,kills,level],20,WHITE,0.5)
 		if mode=="pause":
-			label(480,306,"WASD   Движение     •     E   Купить лут     •     T   Инвентарь     •     M   Звук",16,GREY,0.5)
-			label(480,352,"ESC   Продолжить",20,CYAN,0.5)
+			label(480,302,"WASD   Движение     •     E   Купить лут     •     T   Инвентарь     •     M   Звук",16,GREY,0.5)
+			pause_button(PAUSE_CONTINUE,"ESC   Продолжить",CYAN)
+			pause_button(PAUSE_EXIT,"Q   В главное меню",GOLD)
 		else:
 			label(480,300,"Всего убийств   %d     /     Персонажей открыто   %d из 3"%[record,1+int(record>=30)+int(record>=90)],17,GREY,0.5)
 			label(480,352,"R   Ещё раз        ENTER   Выбор героя",20,CYAN,0.5)
