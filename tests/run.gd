@@ -1,6 +1,11 @@
 extends SceneTree
 func _initialize():
 	call_deferred("check")
+func press(g,key):
+	var e=InputEventKey.new()
+	e.physical_keycode=key
+	e.pressed=true
+	g._input(e)
 func check():
 	var g=load("res://warehouse.tscn").instantiate()
 	root.add_child(g)
@@ -8,12 +13,36 @@ func check():
 	g.record=0
 	g.set_process(false)
 	g.start()
+	assert(not g.inventory_open and g.owned_items()==0)
+	press(g,KEY_T)
+	assert(g.inventory_open)
+	var frozen_pos=g.pos
+	var frozen_safe=g.safe
+	g._process(0.5)
+	assert(g.pos==frozen_pos and g.safe==frozen_safe and g.mobs.is_empty())
+	g.queue_redraw()
+	await process_frame
+	press(g,KEY_ESCAPE)
+	assert(not g.inventory_open and g.mode=="run")
+	press(g,KEY_ESCAPE)
+	assert(g.mode=="pause")
+	press(g,KEY_T)
+	assert(g.inventory_open and g.mode=="pause")
+	press(g,KEY_T)
+	assert(not g.inventory_open and g.mode=="pause")
+	press(g,KEY_ESCAPE)
+	assert(g.mode=="run")
 	g.pos=g.boxes[0]
 	g.buy()
-	assert(g.coins==0 and g.boxes.size()==3)
+	assert(g.coins==0 and g.boxes.size()==3 and g.owned_items()==1)
+	g.inventory_open=true
+	g.queue_redraw()
+	await process_frame
+	g.inventory_open=false
 	g.hurt(999)
-	assert(g.mode=="dead")
+	assert(g.mode=="dead" and not g.inventory_open)
 	g.start()
+	assert(not g.inventory_open and g.owned_items()==0)
 	g.gear[1]=1
 	g.gear[2]=1
 	g.spawn(0)

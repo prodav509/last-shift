@@ -11,6 +11,7 @@ const RED = Color("ff565d")
 const WHITE = Color("edf4eb")
 const DARK = Color("09121d")
 const GREY = Color("9aafbd")
+const ITEM_COLORS = [Color("ff6b6b"),Color("4fd8ff"),Color("ffad5c"),Color("ffe066"),Color("c6d8e6"),Color("6fe0a0"),Color("66e5e0"),Color("ff6fa5")]
 const BOXES = [Vector2(146,158),Vector2(808,164),Vector2(472,410),Vector2(154,400),Vector2(786,396),Vector2(476,141)]
 var mode = "menu"
 var hero = 0
@@ -44,6 +45,7 @@ var note_color = WHITE
 var sounds = []
 var mute = false
 var test_mode = false
+var inventory_open = false
 
 func _ready():
 	profile.load("user://shift.cfg")
@@ -70,6 +72,7 @@ func sound(i):
 func start():
 	if record < COST[hero]: return
 	mode = "run"
+	inventory_open = false
 	pos = Vector2(480,270)
 	face = Vector2.RIGHT
 	mobs.clear()
@@ -106,6 +109,7 @@ func notify(s,c):
 
 func finish(win):
 	mode = "won" if win else "dead"
+	inventory_open = false
 	record += kills
 	if not test_mode:
 		profile.set_value("stats","kills",record)
@@ -126,6 +130,10 @@ func _input(e):
 		elif mode in ["won","dead"]:
 			if k==KEY_R: start()
 			if k in [KEY_ESCAPE,KEY_ENTER]: mode="menu"
+		elif k==KEY_T and mode in ["run","pause"]:
+			inventory_open = not inventory_open
+		elif inventory_open:
+			if k in [KEY_ESCAPE,KEY_P]: inventory_open = false
 		elif k in [KEY_ESCAPE,KEY_P]:
 			mode="pause" if mode=="run" else "run"
 		elif mode=="run" and k==KEY_E: buy()
@@ -288,7 +296,7 @@ func held(a,b):
 
 func _process(delta):
 	clock+=delta
-	if mode=="run":
+	if mode=="run" and not inventory_open:
 		var dir=Vector2(held(KEY_D,KEY_RIGHT)-held(KEY_A,KEY_LEFT),held(KEY_S,KEY_DOWN)-held(KEY_W,KEY_UP))
 		tick(min(delta,0.05),dir.normalized())
 	queue_redraw()
@@ -304,6 +312,12 @@ func label(x,y,s,size=16,c=WHITE,align=0):
 func glow(p,r,c):
 	for i in range(1,10):
 		draw_circle(p,r*i/9.0,Color(c,0.038))
+
+func owned_items():
+	var n = 0
+	for g in gear:
+		if g>0: n+=1
+	return n
 
 func stripes(x,y,n):
 	for i in n:
@@ -427,14 +441,180 @@ func arena():
 	label(635,28,"ВРАГИ   %02d"%(left+mobs.size()),15,GREY)
 	label(777,28,"%d М"%coins,18,GOLD)
 	label(942,28,"ESC   II",15,GREY,1)
-	rect(0,500,960,40,DARK)
-	for i in 8:
-		label(60+i*120,525,LOOT[i]+(" +%d"%gear[i] if gear[i] else ""),14,CYAN if gear[i] else Color("65788a"),0.5)
 	if rest>0: label(480,124,"Передышка   •   %d"%ceil(rest),18,GOLD,0.5)
 	if note_time>0:
 		rect(0,500,960,40,DARK)
 		label(480,526,notice,16,note_color,0.5)
 	if gear[1] and gear[2]: label(31,94,"ЛЕДЯНАЯ БУРЯ",14,CYAN)
+
+func draw_item_icon(i,p,dim):
+	var a = 0.34 if dim else 1.0
+	if i==0:
+		var c = p+Vector2(0,2)
+		var outline = Color(DARK,a)
+		draw_arc(c,11,PI,TAU,24,outline,11.0)
+		for side in [-1,1]:
+			draw_line(c+Vector2(11*side,0),c+Vector2(11*side,15),outline,11.0)
+		draw_arc(c,11,PI,TAU,24,Color("ff5964",a),7.0)
+		for side in [-1,1]:
+			draw_line(c+Vector2(11*side,0),c+Vector2(11*side,9),Color("f04e5c",a),7.0)
+			draw_line(c+Vector2(11*side,6),c+Vector2(11*side,15),Color("d3dee8",a),7.0)
+			draw_line(c+Vector2(11*side,12),c+Vector2(11*side,15),Color("8fa3b5",a),2.0)
+		draw_arc(c,9,PI+0.35,PI+1.05,12,Color("ffc0c4",a),2.0)
+	elif i==1:
+		var tl = p+Vector2(-7,-15)
+		var tr = p+Vector2(7,-15)
+		var gl = p+Vector2(-15,-5)
+		var gr = p+Vector2(15,-5)
+		var ml = p+Vector2(-8,7)
+		var mr = p+Vector2(8,7)
+		var bt = p+Vector2(0,18)
+		var c0 = p+Vector2(0,-5)
+		draw_colored_polygon(PackedVector2Array([tl,tr,gr,mr,bt,ml,gl]),Color("1a9bdb",a))
+		draw_colored_polygon(PackedVector2Array([gl,ml,bt,c0]),Color("42d1f5",a))
+		draw_colored_polygon(PackedVector2Array([tl,tr,gr,gl]),Color("73e4ff",a))
+		draw_colored_polygon(PackedVector2Array([tl,gl,c0]),Color("d0f8ff",a))
+		var edge = Color("0b4e73",a)
+		draw_polyline(PackedVector2Array([tl,tr,gr,mr,bt,ml,gl,tl]),edge,2.0)
+		draw_line(gl,gr,edge,1.5)
+		draw_line(c0,bt,Color("0e7dad",a),1.5)
+	elif i==2:
+		var dark = Color(DARK,a)
+		draw_rect(Rect2(p.x-5,p.y-21,10,7),dark)
+		draw_rect(Rect2(p.x-3,p.y-20,6,5),Color("b7c8d6",a))
+		draw_rect(Rect2(p.x-16,p.y-15,32,31),dark)
+		draw_rect(Rect2(p.x-14,p.y-13,28,6),Color("b7c8d6",a))
+		draw_rect(Rect2(p.x-14,p.y+8,28,6),Color("b7c8d6",a))
+		draw_rect(Rect2(p.x-12,p.y-13,24,1),Color("e8f1f7",a))
+		draw_rect(Rect2(p.x-12,p.y+8,24,1),Color("e8f1f7",a))
+		draw_rect(Rect2(p.x-14,p.y-7,28,15),Color("9a531c",a))
+		for j in 4:
+			draw_rect(Rect2(p.x-14,p.y-7+j*4,28,3),Color("ffc857",a))
+		draw_rect(Rect2(p.x-11,p.y-7,2,15),Color("fff0b3",a))
+	elif i==3:
+		draw_rect(Rect2(p.x-4,p.y-22,8,6),Color(DARK,a))
+		draw_rect(Rect2(p.x-2,p.y-21,4,5),Color(GOLD,a))
+		draw_circle(p,18,Color(DARK,a))
+		draw_circle(p,15.5,Color("f5b942",a))
+		draw_circle(p,13.2,Color("fff1c4",a))
+		draw_arc(p,14.3,0,TAU,36,Color("ffe08a",a),1.4)
+		for ang in [0.0,PI/2.0,PI,PI*1.5]:
+			var d = Vector2.RIGHT.rotated(ang)
+			draw_line(p+d*10,p+d*12,Color("94733b",a),1.2)
+		draw_line(p,p+Vector2(0,-8),Color("6b4a20",a),2.2)
+		draw_line(p,p+Vector2(6,3),Color("6b4a20",a),2.2)
+		draw_circle(p,1.8,Color("d94b5b",a))
+	elif i==4:
+		for t in 12:
+			var ang = t*TAU/12.0
+			var tip = p+Vector2(18,0).rotated(ang)
+			var b1 = p+Vector2(14,0).rotated(ang-0.17)
+			var b2 = p+Vector2(14,0).rotated(ang+0.17)
+			draw_colored_polygon(PackedVector2Array([b1,tip,b2]),Color("e4eef6",a))
+		draw_circle(p,15.5,Color("b6cadb",a))
+		draw_circle(p,13.4,Color("9db4c7",a))
+		draw_circle(p,11.2,Color("d7e4ee",a))
+		draw_arc(p,8.0,0.35,1.85,10,Color("7f99ae",a),2.0)
+		draw_arc(p,8.0,0.35+PI,1.85+PI,10,Color("7f99ae",a),2.0)
+		draw_circle(p,4.6,Color("3b5064",a))
+		draw_circle(p,2.0,Color(DARK,a))
+	elif i==5:
+		draw_arc(p+Vector2(0,-10),6,PI,TAU,14,Color(DARK,a),4.0)
+		draw_rect(Rect2(p.x-16,p.y-11,32,25),Color(DARK,a))
+		draw_rect(Rect2(p.x-14,p.y-9,28,21),Color("45c98a",a))
+		draw_rect(Rect2(p.x-14,p.y-9,28,4),Color("7be3aa",a))
+		draw_rect(Rect2(p.x-14,p.y+8,28,4),Color("2a9a6b",a))
+		draw_rect(Rect2(p.x-3,p.y-6,6,15),Color(WHITE,a))
+		draw_rect(Rect2(p.x-8,p.y-1,16,6),Color(WHITE,a))
+	elif i==6:
+		draw_circle(p,18,Color(DARK,a))
+		draw_circle(p,16,Color("153d4d",a))
+		draw_arc(p,16,0,TAU,36,Color(CYAN,a),1.8)
+		for b in 4:
+			var ang = b*PI/2.0+0.35
+			var pts = [Vector2(2,-2),Vector2(9,-9),Vector2(15,-7),Vector2(14,1),Vector2(4,4)]
+			var poly = PackedVector2Array()
+			for v in pts: poly.append(p+v.rotated(ang))
+			draw_colored_polygon(poly,Color("7aefea",a))
+		draw_circle(p,4.8,Color(GOLD,a))
+		draw_circle(p,2.0,Color(DARK,a))
+	elif i==7:
+		draw_line(p,p+Vector2(20,0),Color("ff6b9e",0.22*a),11.0)
+		draw_line(p+Vector2(-1,0),p+Vector2(19,0),Color("ff5d8f",a),5.0)
+		draw_line(p,p+Vector2(18,0),Color("fff1f6",a),1.8)
+		draw_circle(p+Vector2(19,0),2.4,Color("ffd1e0",a))
+		var e = p+Vector2(-9,0)
+		draw_circle(e,12,Color(DARK,a))
+		draw_circle(e,9.5,Color("6a45c9",a))
+		draw_arc(e,7.6,0,TAU,24,Color("b79aff",a),1.5)
+		draw_circle(e,4.8,Color(GOLD,a))
+		draw_circle(e,2.4,Color("fff1c4",a))
+		draw_circle(e+Vector2(-3.4,-3.4),1.3,Color("e4d6ff",a))
+
+func item_card(i,x,y,w,h,have):
+	var tint = ITEM_COLORS[i]
+	if have:
+		rect(x+2,y+3,w,h,Color(0,0,0,0.22))
+		rect(x,y,w,h,Color("132a3b"))
+		draw_rect(Rect2(x,y,w,h),Color("2d566c"),false,1)
+		rect(x,y,4,h,tint)
+	else:
+		rect(x,y,w,h,Color("0f1e2c"))
+		draw_rect(Rect2(x,y,w,h),Color("1b3345"),false,1)
+		rect(x,y,3,h,Color("213c4f"))
+	var ix = x+14
+	var iy = y+int((h-52)/2)
+	rect(ix,iy,52,52,Color("0a1723") if have else Color("0c1a26"))
+	draw_rect(Rect2(ix,iy,52,52),Color(tint,0.6) if have else Color("21394b"),false,1)
+	draw_item_icon(i,Vector2(ix+26,iy+26),not have)
+	var tx = x+78
+	if have:
+		label(tx,y+29,LOOT[i],19,WHITE,0)
+		rect(x+w-62,y+13,48,24,Color("0c2230"))
+		draw_rect(Rect2(x+w-62,y+13,48,24),Color(CYAN,0.6),false,1)
+		label(x+w-38,y+31,"+%d"%gear[i],17,CYAN,0.5)
+		label(tx,y+54,DESC[i],14,GREY,0)
+	else:
+		label(tx,y+29,LOOT[i],19,Color("587287"),0)
+		label(x+w-16,y+28,"НЕ НАЙДЕН",12,Color("496478"),1)
+		label(tx,y+54,DESC[i],14,Color("425b6f"),0)
+
+func inventory():
+	var px = 70.0
+	var py = 36.0
+	var pw = 820.0
+	var ph = 468.0
+	rect(0,0,960,540,Color(0.02,0.04,0.07,0.88))
+	rect(px-6,py-6,pw+12,ph+12,Color(CYAN,0.035))
+	rect(px-3,py-3,pw+6,ph+6,Color(CYAN,0.055))
+	rect(px,py,pw,ph,Color("0b1825"))
+	rect(px+2,py+2,pw-4,ph-4,Color("0e1d2b"))
+	draw_rect(Rect2(px,py,pw,ph),Color("2b4d61"),false,2)
+	rect(px,py,96,2,CYAN)
+	rect(px+pw-96,py,96,2,CYAN)
+	label(px+30,py+34,"СКЛАД  07   /   СНАРЯЖЕНИЕ",13,Color("7f9bb0"),0)
+	label(px+28,py+77,"ИНВЕНТАРЬ",32,GOLD,0)
+	label(px+pw-30,py+34,"T   /   ESC   —   ЗАКРЫТЬ",13,GREY,1)
+	var found = owned_items()
+	label(px+pw-30,py+75,"ПРЕДМЕТЫ   %d / 8"%found,16,CYAN,1)
+	var pip_w = 11.0
+	var pip_gap = 4.0
+	var pips_x = px+pw-30-(8*pip_w+7*pip_gap)
+	for i in 8:
+		var lit = i<gear.size() and gear[i]>0
+		rect(pips_x+i*(pip_w+pip_gap),py+83,pip_w,4,ITEM_COLORS[i] if lit else Color("203646"))
+	rect(px+28,py+96,pw-56,1,Color("214052"))
+	var cw = 375.0
+	var ch = 77.0
+	var start_x = px+28
+	var start_y = py+108
+	for i in LOOT.size():
+		var x = start_x+(i%2)*(cw+14)
+		var y = start_y+int(i/2.0)*(ch+6)
+		item_card(i,x,y,cw,ch,i<gear.size() and gear[i]>0)
+	rect(px+28,py+ph-32,pw-56,1,Color("214052"))
+	label(px+30,py+ph-13,"Предметы выпадают из ящиков за монеты",13,GREY,0)
+	label(px+pw-30,py+ph-13,"СМЕНА НА ПАУЗЕ",13,GOLD,1)
 
 func menu():
 	rect(0,0,960,540,Color("0a1421"))
@@ -483,7 +663,7 @@ func menu():
 	label(255,362,PERK[hero] if record>=COST[hero] else "Убийств для открытия   %d / %d"%[record,COST[hero]],15,GREY,0.5)
 	rect(58,397,395,52,GOLD if record>=COST[hero] else GREY)
 	label(255,431,"НАЧАТЬ СМЕНУ     [ ENTER ]" if record>=COST[hero] else "ПЕРСОНАЖ ЗАКРЫТ",20,DARK,0.5)
-	label(59,482,"WASD   Ходьба      E   Ящик      M   Звук "+("−" if mute else "+"),15,GREY)
+	label(59,482,"WASD Ходьба   E Ящик   T Инвентарь   M Звук "+("−" if mute else "+"),15,GREY)
 	label(59,511,"Убийств   %d     /     "%record+("Лазер открыт" if record>=50 else "Лазер за 50 убийств"),15,CYAN)
 
 func _draw():
@@ -492,15 +672,16 @@ func _draw():
 		return
 	warehouse()
 	arena()
+	if inventory_open:
+		inventory()
+		return
 	if mode!="run":
 		rect(0,0,960,540,Color(0.02,0.04,0.07,0.86))
 		label(480,207,{"pause":"ПАУЗА","dead":"СМЕНА ПРОВАЛЕНА","won":"РАССВЕТ"}[mode],46,GOLD,0.5)
 		label(480,256,"Волна %d     /     Убийств %d     /     Уровень %d"%[wave,kills,level],20,WHITE,0.5)
 		if mode=="pause":
-			label(480,306,"WASD   Движение     •     E   Купить лут     •     M   Звук",17,GREY,0.5)
+			label(480,306,"WASD   Движение     •     E   Купить лут     •     T   Инвентарь     •     M   Звук",16,GREY,0.5)
 			label(480,352,"ESC   Продолжить",20,CYAN,0.5)
 		else:
 			label(480,300,"Всего убийств   %d     /     Персонажей открыто   %d из 3"%[record,1+int(record>=30)+int(record>=90)],17,GREY,0.5)
 			label(480,352,"R   Ещё раз        ENTER   Выбор героя",20,CYAN,0.5)
-
-
