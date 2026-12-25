@@ -1,7 +1,7 @@
 extends Node2D
 
 const LOOT = ["Магнит","Кристалл","Катушка","Часы","Пила","Аптечка","Турбина","Лазер","Импульсный модуль"]
-const DESC = ["Дальше притягивает монеты и опыт","Замедляет врагов в синем круге","Цепная молния бьёт несколько целей","Чаще атаки и появление врагов","Режет врагов вблизи","Лечение при сборе трофеев","Повышает скорость движения","Модуль рельсотрона: +6 к урону за уровень","Модуль рельсотрона: короче перезарядка"]
+const DESC = ["Дальше притягивает монеты и опыт","Замедляет врагов в синем круге","Цепная молния бьёт несколько целей","Чаще атаки и появление врагов","Режет врагов вблизи","Лечение при сборе трофеев","Повышает скорость движения","Модуль рельсотрона: +5,58 урона за уровень","Модуль рельсотрона: короче перезарядка"]
 const HERO = ["Охранник","Грузчик","Наёмник"]
 const HERO_WEAPON = ["Пистолет","Дробовик","Автомат"]
 const HERO_HP = [140,135,100]
@@ -76,10 +76,11 @@ const WEAPON_PALETTES = [
 	[Color("09121d"),Color("ead6ff"),Color("a76bff"),Color("5c3ca6"),Color("c77dff"),Color("7de8ff"),Color("2d1f58")],
 	[DARK,Color("c4eaff"),Color("6087ba"),Color("253870"),Color("2575ff"),Color("49faff")],
 ]
-const WORLD_W = 1180.0
-const WORLD_H = 660.0
-const VIEW_W = 960.0
-const VIEW_H = 540.0
+const WORLD_W = 1440.0
+const WORLD_H = 840.0
+const ZOOM=0.875
+const VIEW_W = 960.0/ZOOM
+const VIEW_H = 540.0/ZOOM
 const HERO_IDLE = [
 	"...00000...",
 	"..0112110..",
@@ -96,9 +97,9 @@ const HERO_IDLE = [
 ]
 const HURT_PALETTE = [DARK,Color("fff1f1"),Color("ffd6d6"),Color("d9535b"),Color("ffb0b0"),Color("ffe4d6")]
 const BOXES = [
-	Vector2(150,160),Vector2(380,150),Vector2(610,150),Vector2(840,145),Vector2(1035,170),
-	Vector2(180,400),Vector2(420,380),Vector2(760,390),Vector2(1000,420),
-	Vector2(230,535),Vector2(590,525),Vector2(800,530),
+	Vector2(180,175),Vector2(530,210),Vector2(895,180),Vector2(1240,160),
+	Vector2(235,390),Vector2(545,420),Vector2(910,425),Vector2(1190,460),
+	Vector2(160,660),Vector2(475,625),Vector2(830,660),Vector2(1250,690),
 ]
 const PAUSE_CONTINUE = Rect2(236,326,236,46)
 const PAUSE_EXIT = Rect2(488,326,236,46)
@@ -136,7 +137,7 @@ const RAIL_CD = 1.05
 const RAIL_DROP_RATE = 0.03
 const RAIL_POP_TIME = 0.75
 const RAIL_LASER_BONUS = 6.0
-const IMPULSE_BOOST = 0.10
+const IMPULSE_BOOST = 0.09
 const GENERAL_ITEMS = 7
 const MAX_WAVES = 20
 const BOSS_WAVES = [5,10,15,20]
@@ -150,7 +151,7 @@ const BRUTE_WINDUP = 1.25
 const BRUTE_RADIUS = 92.0
 const BRUTE_DAMAGE = 24
 const BRUTE_COOLDOWN = 5.0
-const PICKUP_HEAL = 0.10
+const PICKUP_HEAL = 0.095
 const LEVEL_HEAL = 8
 var mode = "menu"
 var hero = 0
@@ -162,6 +163,8 @@ var clock = 0.0
 var cam = Vector2.ZERO
 var pos = Vector2(WORLD_W/2.0,WORLD_H/2.0)
 var face = Vector2.RIGHT
+var facing = Vector2.DOWN
+var aim_time=0.0
 var mobs = []
 var drops = []
 var effects = []
@@ -226,7 +229,7 @@ const BONUS_LABELS={
 	"teeth":"+8 урона пил","saw_crit":"+5 п. п. крита пил","spin":"+15% к вращению","blade":"+1 пила",
 	"heal":"+0,12 ОЗ за подбор","capacity":"+12 к запасу ОЗ","recovery":"+6 ОЗ при повышении",
 	"stride":"+9 к скорости","sprint":"+15% скорости после удара",
-	"laser":"+10 урона лучом","rail_speed":"+12% к темпу луча","rail_crit":"+5 п. п. крита луча",
+	"laser":"+9,3 урона лучом","rail_speed":"+12% к темпу луча","rail_crit":"+5 п. п. крита луча",
 	"cycle":"+15% к темпу рельсотрона","pierce":"+1 пробитая цель"
 }
 var upgrades=0
@@ -316,6 +319,8 @@ func start():
 	rail_show = 0.0
 	pos = Vector2(WORLD_W/2.0,WORLD_H/2.0)
 	face = Vector2.RIGHT
+	facing=Vector2.DOWN
+	aim_time=0.0
 	update_camera()
 	mobs.clear()
 	drops.clear()
@@ -324,7 +329,7 @@ func start():
 	cap = HERO_HP[hero]
 	hp = cap
 	kills = 0
-	coins = 100
+	coins = 7.0
 	opened=0
 	resources=0
 	weapons=[hero,-1]
@@ -355,7 +360,7 @@ func wave_enemy_count():
 
 func wave_health_scale(w):
 	var late=max(0,w-10)
-	return 1.0+0.22*(w-1)+LATE_HEALTH_COEF*late*late
+	return (1.0+0.22*(w-1)+LATE_HEALTH_COEF*late*late)*(1+0.005*(w-1))
 
 func wave_speed_bonus(w):
 	return w*4.0+max(0,w-10)*LATE_SPEED_PER_WAVE
@@ -490,7 +495,10 @@ func _input(e):
 			elif PAUSE_EXIT.has_point(e.position): leave_to_menu()
 
 func price():
-	return 100+8*opened
+	return (700+56*opened)/100.0
+
+func money(value):
+	return ("%d" % int(value)) if is_equal_approx(value,round(value)) else ("%.2f"%value).replace(".",",")
 
 func nearby():
 	for p in boxes:
@@ -546,7 +554,7 @@ func buy():
 		notify("Не хватает монет",RED)
 		return
 	boxes.erase(p)
-	coins-=price()
+	coins=round((coins-price())*100)/100.0
 	opened+=1
 	var id=box_weapon(randf())
 	if id>=0:
@@ -612,6 +620,7 @@ func spawn(kind):
 	if randf()<0.5: p = Vector2([24,WORLD_W-24].pick_random(),randf_range(75,WORLD_H-70))
 	if p.distance_to(pos)<240: p=Vector2(WORLD_W,WORLD_H)-p
 	var life = [17,12,52,410,150][kind]*wave_health_scale(wave)
+	if kind==3: life*={5:1.55,10:1.65,15:1.60,20:1.55}.get(wave,1.5)
 	var delay = SHOOT_FIRST if kind==2 else (BRUTE_FIRST if kind==4 else 2.5)
 	mobs.append({"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p,"stride":0.0,"lift":0.0,"phase":1,"pattern":0,"attack":"","dash":false})
 
@@ -620,6 +629,21 @@ func energy_wave(m):
 	for i in count:
 		var dir=Vector2.RIGHT.rotated(TAU*i/count+m.pattern*0.27)
 		bullets.append({"p":m.p,"v":dir*(220 if m.phase==2 else 160),"life":6.0,"energy":true})
+
+func fan_dirs(m):
+	var dirs=[]
+	for i in range(-3,4):
+		dirs.append(Vector2.RIGHT.rotated(m.p.angle_to_point(m.aim)+i*0.21))
+	return dirs
+
+func attack_zones(m):
+	var p=m.aim
+	if m.attack=="cross":
+		return [Rect2(p-Vector2(185,23),Vector2(370,46)),Rect2(p-Vector2(23,185),Vector2(46,370))]
+	var zones=[]
+	for offset in [Vector2.ZERO,Vector2(115,0),Vector2(-115,0),Vector2(0,115),Vector2(0,-115)]:
+		zones.append(Rect2(p+offset-Vector2(48,48),Vector2(96,96)))
+	return zones
 
 func boss_tick(m,dt,v):
 	if wave==20 and m.phase==1 and m.life<=m.max*0.5:
@@ -640,8 +664,8 @@ func boss_tick(m,dt,v):
 		m.p=m.p.move_toward(pos,dt*min(v,245))
 		return
 	if m.attack=="":
-		var sequence={5:["slam"],10:["dash"],15:["summon","pulse"],20:["slam","pulse"]}.get(wave,["slam"])
-		if m.phase==2: sequence=["dash","summon","dash","pulse"]
+		var sequence={5:["slam","cross"],10:["dash","fan"],15:["summon","pulse","mines"],20:["slam","fan","cross","pulse"]}.get(wave,["slam"])
+		if m.phase==2: sequence=["dash","summon","mines","fan","cross","pulse"]
 		m.attack=sequence[m.pattern%sequence.size()]
 		if m.attack=="summon" and m.pattern>=6: m.attack="pulse"
 		m.aim=pos
@@ -650,12 +674,20 @@ func boss_tick(m,dt,v):
 			if dir==Vector2.ZERO: dir=Vector2.RIGHT
 			m.aim=(m.p+dir*min(720,m.p.distance_to(pos)+50)).clamp(Vector2(30,80),Vector2(WORLD_W-30,WORLD_H-75))
 	if m.cd>0:
-		if m.attack!="dash": m.p=m.p.move_toward(pos,dt*v*0.65)
+		if m.attack not in ["dash","fan"]: m.p=m.p.move_toward(pos,dt*v*0.65)
 		return
 	match m.attack:
 		"slam":
 			if pos.distance_to(m.aim)<70: hurt(28)
 			effects.append([m.aim,m.aim,RED,0.3])
+		"cross","mines":
+			for zone in attack_zones(m):
+				bursts.append({"p":zone.get_center(),"r":zone.size.x/2,"t":0.26,"max":0.26,"zone":zone,"cross":m.attack=="cross"})
+				var inside=zone.has_point(pos) if m.attack=="cross" else zone.get_center().distance_to(pos)<zone.size.x/2
+				if inside: hurt(29)
+		"fan":
+			for dir in fan_dirs(m):
+				bullets.append({"p":m.p,"v":dir*260,"life":4.0,"energy":true})
 		"dash": m.dash=true
 		"summon":
 			for i in 3: spawn(1 if i<2 else 2)
@@ -709,9 +741,12 @@ func fire_bullet(m):
 	effects.append([from,from+dir*16,Color("ff8fc7"),0.12])
 
 func attack_pace():
-	return 1.0+(0.12+0.02*bonus("amplify"))*gear[3]+0.08*bonus("haste")+0.032*level
+	return 1.0+(0.11+0.02*bonus("amplify"))*gear[3]+0.08*bonus("haste")+0.032*level
 
 func weapon_damage(id,rank):
+	return base_damage(id,rank)*0.93
+
+func base_damage(id,rank):
 	match id:
 		0: return 13.0+level+6*(rank-1)
 		1: return 13.0+1.2*level+7*(rank-1)
@@ -821,6 +856,7 @@ func combat(dt):
 		if fired:
 			sound(3 if id>=3 else 0)
 			held_id=id
+			aim_time=0.32
 			kick_length=[0.13,0.2,0.10,0.24,0.2][id]
 			attack_kick=kick_length
 	ice_cd-=dt
@@ -837,7 +873,7 @@ func combat(dt):
 			chain.append(m)
 			effects.append([source,m.p,CYAN,0.18])
 			source=m.p
-			hit(m,10+5*gear[2]+8*bonus("volt"))
+			hit(m,9+4.7*gear[2]+8*bonus("volt"))
 		if gear[1]>0:
 			ice_pulse()
 
@@ -847,16 +883,16 @@ func combat(dt):
 	if gear[4]>0 and saw<=0:
 		for m in mobs.duplicate():
 			if pos.distance_to(m.p)<65:
-				hit(m,(9+gear[4]*6+8*bonus("teeth"))*crit("saw_crit"))
+				hit(m,(8+gear[4]*5.6+8*bonus("teeth"))*crit("saw_crit"))
 		saw=0.42/(rotation*(1+bonus("blade")))
 
 func ice_pulse():
 	for m in mobs.duplicate():
-		if is_chilled(m): hit(m,(9+4*gear[1]+8*bonus("ice_damage"))*crit("ice_crit"))
+		if is_chilled(m): hit(m,(8+3.75*gear[1]+8*bonus("ice_damage"))*crit("ice_crit"))
 	effects.append([pos,pos,CYAN,0.25])
 
 func ice_radius():
-	return min(185,95+gear[1]*14)+12*bonus("frost")
+	return min(185,95+gear[1]*13)+12*bonus("frost")
 
 func is_chilled(m):
 	return gear[1]>0 and pos.distance_to(m.p)<ice_radius()
@@ -874,11 +910,15 @@ func tick(dt,direction):
 	rail_show=max(0.0,rail_show-dt)
 	attack_kick=max(0.0,attack_kick-dt)
 	hurt_anim=max(0.0,hurt_anim-dt)
+	aim_time=max(0.0,aim_time-dt)
 	moving=direction.length_squared()>0.001
+	if moving:
+		if abs(direction.x)>abs(direction.y): facing=Vector2(sign(direction.x),0)
+		else: facing=Vector2(0,sign(direction.y))
 	anim_time+=dt
 	gait=move_toward(gait,float(moving),dt*7)
 	walk_phase+=dt*10*gait
-	pos=(pos+direction*dt*(1+0.15*bonus("sprint") if safe>0 else 1.0)*(190.0+gear[6]*11.0+9*bonus("stride"))).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
+	pos=(pos+direction*dt*(1+0.15*bonus("sprint") if safe>0 else 1.0)*(190.0+gear[6]*10.0+9*bonus("stride"))).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
 	update_camera()
 	for f in effects.duplicate():
 		f[3]-=dt
@@ -901,6 +941,7 @@ func tick(dt,direction):
 				spawn(2 if wave>=3 and pick<0.2 else (1 if wave>=2 and pick<0.47 else 0))
 			left-=1
 			spawn_cd=wave_spawn_delay()
+			if mobs.size()>21: spawn_cd+=min(0.50,(mobs.size()-21)*0.045)
 	combat(dt)
 	for m in mobs.duplicate():
 		m.flash-=dt
@@ -966,13 +1007,13 @@ func tick(dt,direction):
 			hurt(BULLET_DAMAGE)
 			if mode!="run": return
 	for drop in drops.duplicate():
-		if pos.distance_to(drop[0])<78+gear[0]*64+40*bonus("pull") or (left==0 and mobs.is_empty()):
+		if pos.distance_to(drop[0])<78+gear[0]*58+40*bonus("pull") or (left==0 and mobs.is_empty()):
 			drop[0]=drop[0].move_toward(pos,dt*570)
 			if pos.distance_to(drop[0])<16:
 				resources+=drop[1]*bonus("extra")
 				var amount=drop[1]+int(resources/10.0)
 				resources%=10
-				coins+=14*amount
+				coins=round((coins+amount)*100)/100.0
 				xp+=amount
 				hp=min(cap,hp+(PICKUP_HEAL*gear[5]+0.12*bonus("heal"))*(1-0.065*threat()))
 
@@ -1078,6 +1119,14 @@ func hero_palette(index):
 	var coat=HERO_COAT[index]
 	return [DARK,coat,coat.lightened(0.45),Color("435466"),CYAN,Color("977261")]
 
+const BACK_ROWS=[
+	"...00000...","..0112110..",".011121110.",".022222220.",
+	"..0333330..","..0000000..",".001111100.","01103330110",
+	"03103230130",".000330000."]
+const RIGHT_ROWS=[
+	"...00000...","..0112110..","..11112110.","..022222220",
+	"..03330440.","..0330550..","..0011100..","..03111200.",
+	"..03031030.","..0003300.."]
 func worker(p,s):
 	var t=clock if mode=="menu" else anim_time
 	var blend=0.0 if mode=="menu" else gait
@@ -1087,17 +1136,29 @@ func worker(p,s):
 	var pal=hero_palette(hero)
 	for i in pal.size(): pal[i]=pal[i].lerp(HURT_PALETTE[i],pain*0.8)
 	var torso=p+Vector2(step*0.35,breath-abs(step)*0.55+pain*0.8)*s
+	var look=Vector2.DOWN if mode=="menu" else facing
+	var rows=HERO_IDLE.slice(0,10)
+	if look==Vector2.UP: rows=BACK_ROWS
+	if look.x!=0:
+		rows=RIGHT_ROWS if look.x>0 else RIGHT_ROWS.map(func(row): return row.reverse())
+	# Бёдра остаются под поясом даже в крайних положениях шага.
 	for side in [-1,1]:
-		var foot=p+Vector2(side*2.5+step*0.4,5+step*side*0.8)*s
-		sprite(foot,["030","000"],pal,s)
-	sprite(torso-Vector2(0,s),HERO_IDLE.slice(0,10),pal,s)
+		var hip=(torso+Vector2(side*1.65,2.7)*s).round()
+		var swing=side*step
+		var boot=(hip+Vector2(look.x*swing*1.4,2.55+swing*0.62)*s).round()
+		var knee=hip.lerp(boot,0.5).round()
+		for joint in [hip,knee,boot]:
+			rect(joint.x-s*1.5,joint.y-s,3*s,2*s,pal[0])
+		rect(knee.x-s*0.5,knee.y-s,s,1.5*s,pal[3])
+	sprite(torso-Vector2(0,s),rows,pal,s)
 	if hero==0:
-		rect(torso.x-s/2,torso.y-5*s,s,s,WHITE)
+		rect(torso.x+(2*look.x-0.5)*s,torso.y-5*s,s,s,WHITE)
 	elif hero==1:
-		for side in [-1,1]: rect(torso.x+side*2*s-s/2,torso.y+s,s,2*s,GOLD)
+		for side in [-1,1]:
+			if look.x==0 or side==look.x: rect(torso.x+side*2*s-s/2,torso.y+s,s,2*s,GOLD)
 	else:
 		rect(torso.x-4*s,torso.y-4*s,8*s,s,pal[3])
-		rect(torso.x+s,torso.y-3*s,2*s,s,RED)
+		if look.y>=0: rect(torso.x+(1+2*look.x)*s,torso.y-3*s,2*s,s,RED)
 
 func brute_sprite(m,tint):
 	var pal=[DARK,tint,tint.lightened(0.35),Color("495568"),GOLD,WHITE]
@@ -1126,6 +1187,19 @@ func boss_warning(m):
 		var normal=m.p.direction_to(m.aim).orthogonal()*34
 		for side in [-1,1]: draw_line(m.p+normal*side,m.aim+normal*side,RED,2)
 		draw_line(m.p,m.aim,GOLD,3)
+	elif m.attack=="fan":
+		for dir in fan_dirs(m):
+			draw_line(m.p,m.p+dir*550,Color(GOLD,0.65),2)
+	elif m.attack in ["cross","mines"]:
+		for zone in attack_zones(m):
+			if m.attack=="cross":
+				draw_rect(zone,Color(RED,0.19))
+				draw_rect(zone,RED,false,2)
+				draw_rect(zone.grow(-20*(1-m.cd)),GOLD,false,1)
+			else:
+				draw_circle(zone.get_center(),48,Color(RARITY_EPIC,0.2))
+				draw_arc(zone.get_center(),48,0,TAU,32,RARITY_EPIC,2)
+				draw_arc(zone.get_center(),max(1,48*m.cd),0,TAU,32,WHITE,2)
 	elif m.attack=="slam":
 		draw_circle(m.aim,70,Color(RED,0.23))
 		draw_arc(m.aim,70,0,TAU,48,RED,2)
@@ -1283,8 +1357,8 @@ func arena_world():
 	for b in boxes:
 		glow(b,38,GOLD)
 		sprite(b,["00000000000","01222222210","02111111120","02133333120","00004440000","02114441120","02133333120","01222222210","00000000000"],[DARK,Color("845833"),GOLD,Color("4b3931"),WHITE],4)
-		rect(b.x-28,b.y+18,56,18,DARK)
-		label(b.x,b.y+32,"%d М"%price(),13,GOLD,0.5)
+		rect(b.x-34,b.y+18,68,18,DARK)
+		label(b.x,b.y+32,"%s М"%money(price()),13,GOLD,0.5)
 	for d in drops:
 		draw_circle(d[0],6,DARK)
 		draw_circle(d[0],4,GOLD)
@@ -1347,6 +1421,10 @@ func arena_world():
 	for burst in bursts:
 		var fade=clamp(burst.t/burst.max,0.0,1.0)
 		var growth=1.0-fade
+		if burst.has("zone"):
+			if burst.cross: draw_rect(burst.zone,Color(GOLD,fade*0.6))
+			else: draw_circle(burst.p,burst.r,Color(RARITY_EPIC,fade*0.6))
+			continue
 		if burst.has("plasma"):
 			draw_circle(burst.p,74,Color(BLUE,0.22*fade))
 			draw_arc(burst.p,12+62*growth,0,TAU,48,Color(CYAN,fade),5)
@@ -1358,15 +1436,33 @@ func arena_world():
 	var body=pos-face*(2.2*recoil)
 	glow(pos,70,GOLD)
 	draw_circle(pos+Vector2(0,12),16,Color(0,0,0,0.35))
+	var aim=face if aim_time>0 and face!=Vector2.ZERO else facing
+	var grip=body+aim*(18.0-4.0*recoil)+Vector2(13*abs(aim.y),7*abs(aim.x))
+	if aim.y< -0.4: draw_held_weapon(grip,aim.angle()-0.12*recoil,held_id,2)
 	worker(body,3)
-	draw_held_weapon(body+face*(18.0-4.0*recoil)+Vector2(0,7*abs(face.x)),face.angle()-0.12*recoil,held_id,2)
+	if aim.y>= -0.4: draw_held_weapon(grip,aim.angle()-0.12*recoil,held_id,2)
 
 	if nearby()!=null:
-		var x=clamp(pos.x,97,WORLD_W-97)
-		rect(x-88,pos.y-57,176,27,DARK)
-		label(x,pos.y-38,"E   Открыть за %d М"%price(),15,GOLD,0.5)
+		var x=clamp(pos.x,110,WORLD_W-110)
+		var y=pos.y-57 if pos.y-cam.y>125 else pos.y+32
+		rect(x-106,y,212,27,DARK)
+		label(x,y+19,"E   Открыть за %s М"%money(price()),15,GOLD,0.5)
+
+func marker(target,color):
+	var screen=(target-cam)*ZOOM
+	if Rect2(6,49,948,442).has_point(screen): return
+	var dir=screen-Vector2(480,270)
+	var tip=Vector2(480,270)+dir/max(abs(dir.x)/462,abs(dir.y)/202)
+	var unit=dir.normalized()
+	var base=tip-unit*13
+	var wing=unit.orthogonal()*6
+	draw_circle(base+unit*4,10,Color(DARK,0.8))
+	draw_colored_polygon(PackedVector2Array([tip,base+wing,base-wing]),color)
 
 func arena_hud():
+	for box in boxes: marker(box,GOLD)
+	for m in mobs:
+		if m.kind==3: marker(m.p,RED)
 	rect(0,0,960,47,DARK)
 	label(18,21,"ОЗ   %d / %d"%[max(0,ceil(hp)),cap],14)
 	rect(18,29,170,7,Color("342739"))
@@ -1374,15 +1470,21 @@ func arena_hud():
 	label(212,21,"УРОВЕНЬ   %d"%level,14,CYAN)
 	rect(212,29,112,7,Color("223845"))
 	rect(212,29,112.0*xp/(level+6),7,CYAN)
-	label(480,29,"ВОЛНА  %02d / %d"%[wave,MAX_WAVES],21,WHITE,0.5)
+	var boss=null
+	for enemy in mobs:
+		if enemy.kind==3:
+			boss=enemy
+			break
+	if boss:
+		var title=BOSS_NAMES.get(wave,"БОСС")+("  •  %d"%boss.phase if wave==20 else "")
+		label(478,20,"%02d   /   %s   •   %d%%"%[wave,title,ceil(100*boss.life/boss.max)],14,WHITE,0.5)
+		rect(344,29,268,8,Color("422938"))
+		rect(344,29,268*boss.life/boss.max,8,RED)
+	else:
+		label(480,29,"ВОЛНА  %02d / %d"%[wave,MAX_WAVES],21,WHITE,0.5)
 	label(635,28,"ВРАГИ   %02d"%(left+mobs.size()),15,GREY)
-	label(777,28,"%d М"%coins,18,GOLD)
+	label(777,28,"%s М"%money(coins),18,GOLD)
 	label(942,28,"ESC   II",15,GREY,1)
-	for m in mobs:
-		if m.kind==3:
-			rect(330,76,300,9,DARK)
-			rect(330,76,300*m.life/m.max,9,RED)
-			label(480,104,BOSS_NAMES.get(wave,"БОСС")+("   /   ФАЗА %d"%m.phase if wave==20 else ""),13,WHITE,0.5)
 	if threat()>0: label(933,94,"УГРОЗА   %d / 10"%threat(),14,GOLD,1)
 	if rest>0: label(480,124,"Передышка   •   %d"%ceil(rest),18,GOLD,0.5)
 	if note_time>0:
@@ -1519,13 +1621,13 @@ func draw_held_weapon(p,ang,id,px=2):
 	var pal=WEAPON_PALETTES[id]
 	var cols=rows[0].length()
 	var flip=1.0 if cos(ang)>=0.0 else -1.0
-	draw_set_transform(p-cam,ang,Vector2(px,px*flip))
+	draw_set_transform((p-cam)*ZOOM,ang,Vector2(px,px*flip)*ZOOM)
 	for yy in rows.size():
 		var row=rows[yy]
 		for xx in row.length():
 			if row[xx]!=".":
 				draw_rect(Rect2(xx-cols/2.0,yy-rows.size()/2.0,1.0,1.0),pal[int(row[xx])])
-	draw_set_transform(-cam,0.0,Vector2.ONE)
+	draw_set_transform(-cam*ZOOM,0.0,Vector2.ONE*ZOOM)
 
 func weapon_badge(r,level,c):
 	var bx=r.position.x+r.size.x-34
@@ -1815,7 +1917,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.5.1",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.6",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)
@@ -1831,7 +1933,7 @@ func _draw():
 	if mode=="menu":
 		menu()
 		return
-	draw_set_transform(-cam,0.0,Vector2.ONE)
+	draw_set_transform(-cam*ZOOM,0.0,Vector2.ONE*ZOOM)
 	warehouse()
 	arena_world()
 	draw_set_transform(Vector2.ZERO)
