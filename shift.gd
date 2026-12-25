@@ -1,10 +1,10 @@
 extends Node2D
 
-const LOOT = ["Магнит","Кристалл","Катушка","Часы","Пила","Аптечка","Турбина","Лазер"]
-const DESC = ["Дальше притягивает монеты и опыт","Замедляет врагов в синем круге","Цепная молния бьёт несколько целей","Чаще атаки и появление врагов","Режет врагов вблизи","Лечение при сборе трофеев","Повышает скорость движения","Усиливает каждый выстрел"]
+const LOOT = ["Магнит","Кристалл","Катушка","Часы","Пила","Аптечка","Турбина","Лазер","Импульсный модуль"]
+const DESC = ["Дальше притягивает монеты и опыт","Замедляет врагов в синем круге","Цепная молния бьёт несколько целей","Чаще атаки и появление врагов","Режет врагов вблизи","Лечение при сборе трофеев","Повышает скорость движения","Модуль рельсотрона: +6 к урону за уровень","Модуль рельсотрона: короче перезарядка"]
 const HERO = ["Охранник","Грузчик","Наёмник"]
 const HERO_WEAPON = ["Пистолет","Дробовик","Автомат"]
-const HERO_HP = [140,120,100]
+const HERO_HP = [140,135,100]
 const HERO_COAT = [Color("ffbe51"),Color("66e5e0"),Color("c79aff")]
 const LOADER_KILLS = 150
 const GOLD = Color("ffbe51")
@@ -13,7 +13,7 @@ const RED = Color("ff565d")
 const WHITE = Color("edf4eb")
 const DARK = Color("09121d")
 const GREY = Color("9aafbd")
-const ITEM_COLORS = [Color("ff6b6b"),Color("4fd8ff"),Color("ffad5c"),Color("ffe066"),Color("c6d8e6"),Color("6fe0a0"),Color("66e5e0"),Color("ff6fa5")]
+const ITEM_COLORS = [Color("ff6b6b"),Color("4fd8ff"),Color("ffad5c"),Color("ffe066"),Color("c6d8e6"),Color("6fe0a0"),Color("66e5e0"),Color("ff6fa5"),Color("a78bfa")]
 const WEAPON_ROWS = [
 	[
 		"..000000000000000..",
@@ -74,7 +74,173 @@ const WEAPON_PALETTES = [
 	[Color("09121d"),Color("d7e3ee"),Color("8aa6bc"),Color("405a70"),Color("66e5e0"),Color("c6fbf7"),Color("2b8d9a")],
 	[Color("09121d"),Color("ead6ff"),Color("a76bff"),Color("5c3ca6"),Color("c77dff"),Color("7de8ff"),Color("2d1f58")],
 ]
-const BOXES = [Vector2(146,158),Vector2(808,164),Vector2(472,410),Vector2(154,400),Vector2(786,396),Vector2(476,141)]
+const WORLD_W = 1180.0
+const WORLD_H = 660.0
+const VIEW_W = 960.0
+const VIEW_H = 540.0
+const HERO_PALETTES = [
+	[DARK,Color("ffbe51"),Color("ffe3a1"),Color("2c3e50"),Color("66e5e0"),Color("c08a6a"),Color("7a5a35"),Color("d7e3ee")],
+	[DARK,Color("38c7c9"),Color("a5f3ee"),Color("274b63"),Color("ffb74d"),Color("c08a6a"),Color("ffd166"),Color("8fa8bd")],
+	[DARK,Color("9b6dff"),Color("e0c8ff"),Color("2b2f45"),Color("66e5e0"),Color("c89a82"),Color("4a3475"),Color("c6d4e0")],
+]
+const HERO_FRAMES = [
+	[
+		[
+			"....00000....",
+			"...0222220...",
+			"..021111120..",
+			"..000000000..",
+			".01114441110.",
+			"0111455541110",
+			"0111666661110",
+			"0416666666140",
+			"0411666661140",
+			"0011666661100",
+			"..016666610..",
+			"..033333330..",
+			"..033003330..",
+			"..0330.0330..",
+		],
+		[
+			"....00000....",
+			"...0222220...",
+			"..021111120..",
+			"..000000000..",
+			".01114441110.",
+			"0111455541110",
+			"0111666661110",
+			"0416666666140",
+			"0411666661140",
+			"0011666661100",
+			"..016666610..",
+			"..033333330..",
+			".0330..0330..",
+			".030....030..",
+		],
+		[
+			"....00000....",
+			"...0222220...",
+			"..021111120..",
+			"..000000000..",
+			".01114441110.",
+			"0111455541110",
+			"0111666661110",
+			"0416666666140",
+			"0411666661140",
+			"0011666661100",
+			"..016666610..",
+			"..033333330..",
+			"...03300330..",
+			"...030..030..",
+		],
+	],
+	[
+		[
+			".....00000.....",
+			"....0666660....",
+			"...066666660...",
+			"...000000000...",
+			"..01111111110..",
+			".0114444444110.",
+			"01114555541110.",
+			"01144555544110.",
+			"00114444444100.",
+			".001111111110..",
+			"..01144444110..",
+			"..03333333330..",
+			".033300033330..",
+			".0000...0000...",
+		],
+		[
+			".....00000.....",
+			"....0666660....",
+			"...066666660...",
+			"...000000000...",
+			"..01111111110..",
+			".0114444444110.",
+			"01114555541110.",
+			"01144555544110.",
+			"00114444444100.",
+			".001111111110..",
+			"..01144444110..",
+			"..03333333330..",
+			".03330.033330..",
+			".0000...0000...",
+		],
+		[
+			".....00000.....",
+			"....0666660....",
+			"...066666660...",
+			"...000000000...",
+			"..01111111110..",
+			".0114444444110.",
+			"01114555541110.",
+			"01144555544110.",
+			"00114444444100.",
+			".001111111110..",
+			"..01144444110..",
+			"..03333333330..",
+			"..03333033330..",
+			"....000..000...",
+		],
+	],
+	[
+		[
+			"....00000....",
+			"...0666660...",
+			"..066111660..",
+			"..061111160..",
+			"..064444460..",
+			"..061111160..",
+			".06111111160.",
+			"0161111111160",
+			"0161111111160",
+			".06111111160.",
+			"..011111110..",
+			"..033333330..",
+			"..033003330..",
+			"...030.030...",
+		],
+		[
+			"....00000....",
+			"...0666660...",
+			"..066111660..",
+			"..061111160..",
+			"..064444460..",
+			"..061111160..",
+			".06111111160.",
+			"0161111111160",
+			"0161111111160",
+			".06111111160.",
+			"..011111110..",
+			"..033333330..",
+			".0330..0330..",
+			"..030...030..",
+		],
+		[
+			"....00000....",
+			"...0666660...",
+			"..066111660..",
+			"..061111160..",
+			"..064444460..",
+			"..061111160..",
+			".06111111160.",
+			"0161111111160",
+			"0161111111160",
+			".06111111160.",
+			"..011111110..",
+			"..033333330..",
+			"...03330330..",
+			"....030030...",
+		],
+	],
+]
+const HURT_PALETTE = [DARK,Color("fff1f1"),Color("ffd6d6"),Color("d9535b"),Color("ffb0b0"),Color("ffe4d6"),Color("a63e48"),Color("ffe9e9")]
+const BOXES = [
+	Vector2(150,160),Vector2(380,150),Vector2(610,150),Vector2(840,145),Vector2(1035,170),
+	Vector2(180,400),Vector2(420,380),Vector2(760,390),Vector2(1000,420),
+	Vector2(230,535),Vector2(590,525),Vector2(800,530),
+]
 const PAUSE_CONTINUE = Rect2(236,326,236,46)
 const PAUSE_EXIT = Rect2(488,326,236,46)
 const LEVEL_CARDS = [Rect2(66,176,264,246),Rect2(348,176,264,246),Rect2(630,176,264,246)]
@@ -104,20 +270,29 @@ const RIFLE_SHOT_SPEED = 560.0
 const RIFLE_SHOT_LIFE = 0.8
 const RIFLE_BASE_DAMAGE = 4.4
 const RIFLE_LEVEL_DAMAGE = 0.55
-const RIFLE_LASER_DAMAGE = 3.0
-const SHOT_HIT_RADIUS = [14.0,12.0,17.0,26.0]
+const SHOT_HIT_RADIUS = [14.0,12.0,17.0,26.0,28.0]
 const RAIL_RANGE = 440.0
 const RAIL_WIDTH = 20.0
 const RAIL_CD = 1.05
 const RAIL_DROP_RATE = 0.03
 const RAIL_POP_TIME = 0.75
+const RAIL_LASER_BONUS = 6.0
+const IMPULSE_BOOST = 0.10
+const GENERAL_ITEMS = 7
 const MAX_WAVES = 20
 const BOSS_WAVES = [5,10,15,20]
-const LATE_COUNT_PER_WAVE = 3
-const LATE_HEALTH_COEF = 0.24
-const LATE_SPEED_PER_WAVE = 15.5
+const LATE_COUNT_PER_WAVE = 2
+const LATE_HEALTH_COEF = 0.15
+const LATE_SPEED_PER_WAVE = 14.0
 const SPAWN_BASE_FLOOR = 0.12
-const SPAWN_FLOOR = 0.04
+const SPAWN_FLOOR = 0.10
+const BRUTE_FIRST = 3.2
+const BRUTE_WINDUP = 1.25
+const BRUTE_RADIUS = 92.0
+const BRUTE_DAMAGE = 24
+const BRUTE_COOLDOWN = 5.0
+const PICKUP_HEAL = 0.10
+const LEVEL_HEAL = 8
 var mode = "menu"
 var hero = 0
 var record = 0
@@ -125,7 +300,8 @@ var boss10 = false
 var profile = ConfigFile.new()
 var save_path = "user://shift.cfg"
 var clock = 0.0
-var pos = Vector2(480,270)
+var cam = Vector2.ZERO
+var pos = Vector2(WORLD_W/2.0,WORLD_H/2.0)
 var face = Vector2.RIGHT
 var mobs = []
 var drops = []
@@ -163,6 +339,11 @@ var rail_pop = 0.0
 var rail_show = 0.0
 var beams = []
 var shots = []
+var bursts = []
+var attack_kick = 0.0
+var hurt_anim = 0.0
+var moving = false
+var walk_phase = 0.0
 
 func _ready():
 	profile.load(save_path)
@@ -206,6 +387,11 @@ func start():
 	bullets.clear()
 	beams.clear()
 	shots.clear()
+	bursts.clear()
+	attack_kick = 0.0
+	hurt_anim = 0.0
+	moving = false
+	walk_phase = 0.0
 	level_choices.clear()
 	choice_cursor = 0
 	pending_choices = 0
@@ -213,12 +399,13 @@ func start():
 	rail_cd = 0.0
 	rail_pop = 0.0
 	rail_show = 0.0
-	pos = Vector2(480,270)
+	pos = Vector2(WORLD_W/2.0,WORLD_H/2.0)
 	face = Vector2.RIGHT
+	update_camera()
 	mobs.clear()
 	drops.clear()
 	effects.clear()
-	gear = [0,0,0,0,0,0,0,0]
+	gear = [0,0,0,0,0,0,0,0,0]
 	cap = HERO_HP[hero]
 	hp = cap
 	kills = 0
@@ -247,6 +434,13 @@ func wave_spawn_delay():
 	var base=max(SPAWN_BASE_FLOOR,0.9-wave*0.059)
 	return max(SPAWN_FLOOR,base/(1.0+0.16*gear[3]))
 
+func brute_chance():
+	if wave<11: return 0.0
+	return min(0.24,0.06+0.02*(wave-11))
+
+func update_camera():
+	cam=Vector2(clamp(pos.x-VIEW_W/2.0,0.0,WORLD_W-VIEW_W),clamp(pos.y-VIEW_H/2.0,0.0,WORLD_H-VIEW_H))
+
 func begin_wave():
 	left = wave_enemy_count()
 	spawn_cd = 0
@@ -267,6 +461,10 @@ func finish(win):
 	bullets.clear()
 	beams.clear()
 	shots.clear()
+	bursts.clear()
+	attack_kick = 0.0
+	hurt_anim = 0.0
+	moving = false
 	rail_pop = 0.0
 	rail_show = 0.0
 	level_choices.clear()
@@ -299,6 +497,10 @@ func leave_to_menu():
 	bullets.clear()
 	beams.clear()
 	shots.clear()
+	bursts.clear()
+	attack_kick = 0.0
+	hurt_anim = 0.0
+	moving = false
 	level_choices.clear()
 	choice_cursor = 0
 	pending_choices = 0
@@ -378,7 +580,7 @@ func buy():
 		return
 	var roll = randf()
 	var rank = 3 if roll<0.08 else (2 if roll<0.36 else 1)
-	var item = randi_range(0,7 if record>=50 else 6)
+	var item = randi_range(0,8 if rail_level>0 else 6)
 	gear[item]+=rank
 	notify(["","Обычный","Редкий","Эпический"][rank]+"  •  "+LOOT[item]+" +%d   /   "%rank+DESC[item],[WHITE,WHITE,CYAN,Color("d89aff")][rank])
 	sound(4)
@@ -398,7 +600,7 @@ func choice_key(k):
 		choose_item(choice_cursor)
 
 func roll_choices():
-	var pool_size = 8 if record>=50 else 7
+	var pool_size = 9 if rail_level>0 else GENERAL_ITEMS
 	var pool = range(pool_size)
 	pool.shuffle()
 	return pool.slice(0,3)
@@ -423,11 +625,11 @@ func choose_item(i):
 		notify("Уровень %d   •   %s +1"%[level,LOOT[item]],CYAN)
 
 func spawn(kind):
-	var p = Vector2(randf_range(24,936),[75,470].pick_random())
-	if randf()<0.5: p = Vector2([24,936].pick_random(),randf_range(75,470))
-	if p.distance_to(pos)<240: p=Vector2(960,540)-p
-	var life = [17,12,52,410][kind]*wave_health_scale(wave)
-	var delay = SHOOT_FIRST if kind==2 else 2.5
+	var p = Vector2(randf_range(24,WORLD_W-24),[75,WORLD_H-70].pick_random())
+	if randf()<0.5: p = Vector2([24,WORLD_W-24].pick_random(),randf_range(75,WORLD_H-70))
+	if p.distance_to(pos)<240: p=Vector2(WORLD_W,WORLD_H)-p
+	var life = [17,12,52,410,150][kind]*wave_health_scale(wave)
+	var delay = SHOOT_FIRST if kind==2 else (BRUTE_FIRST if kind==4 else 2.5)
 	mobs.append({"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p})
 
 func hit(m,damage):
@@ -437,7 +639,7 @@ func hit(m,damage):
 		mobs.erase(m)
 		kills+=1
 		if m.kind==3 and wave==10: unlock_mercenary()
-		drops.append([m.p,8 if m.kind==3 else (2 if m.kind==2 else 1)])
+		drops.append([m.p,8 if m.kind==3 else (4 if m.kind==4 else (2 if m.kind==2 else 1))])
 		for i in 5:
 			effects.append([m.p,m.p+Vector2.RIGHT.rotated(randf()*TAU)*randf_range(8,24),RED,0.16])
 
@@ -445,6 +647,7 @@ func hurt(n):
 	if safe>0: return
 	hp-=n
 	safe=0.64
+	hurt_anim=0.28
 	sound(2)
 	if hp<=0: finish(false)
 
@@ -473,7 +676,7 @@ func fire_pistol(pace):
 	if target==null: return false
 	face=pos.direction_to(target.p)
 	effects.append([pos+face*13,target.p,GOLD,0.075])
-	hit(target,13.0+level+gear[7]*6.0)
+	hit(target,13.0+level)
 	gun=PISTOL_CD/pace
 	return true
 
@@ -490,7 +693,7 @@ func fire_shotgun(pace):
 		if dist>1.0 and abs(face.angle_to(rel))>SHOTGUN_ARC: continue
 		hits.append([dist,m])
 	hits.sort_custom(func(a,b): return a[0]<b[0])
-	var damage=13.0+1.2*level+gear[7]*6.0
+	var damage=13.0+1.2*level
 	for i in range(min(SHOTGUN_TARGETS,hits.size())):
 		hit(hits[i][1],damage)
 	var muzzle=pos+face*14.0
@@ -505,7 +708,7 @@ func fire_rifle(pace):
 	if target==null: return false
 	face=pos.direction_to(target.p)
 	var muzzle=pos+face*15.0
-	shots.append({"p":muzzle,"v":face*RIFLE_SHOT_SPEED,"life":RIFLE_SHOT_LIFE,"damage":RIFLE_BASE_DAMAGE+RIFLE_LEVEL_DAMAGE*level+gear[7]*RIFLE_LASER_DAMAGE})
+	shots.append({"p":muzzle,"v":face*RIFLE_SHOT_SPEED,"life":RIFLE_SHOT_LIFE,"damage":RIFLE_BASE_DAMAGE+RIFLE_LEVEL_DAMAGE*level})
 	effects.append([muzzle,muzzle+face*11,Color("8de9ff"),0.055])
 	gun=RIFLE_CD/pace
 	return true
@@ -523,12 +726,12 @@ func fire_railgun(pace):
 		if along<0.0 or along>RAIL_RANGE: continue
 		if abs(rel.cross(dir))<=RAIL_WIDTH: hits.append([along,m])
 	hits.sort_custom(func(a,b): return a[0]<b[0])
-	var damage=18.0+10.0*rail_level+level+gear[7]*6.0
+	var damage=18.0+10.0*rail_level+level+gear[7]*RAIL_LASER_BONUS
 	for i in range(min(3+rail_level,hits.size())):
 		hit(hits[i][1],damage)
 	var start=pos+dir*16.0
 	beams.append({"a":start,"b":pos+dir*RAIL_RANGE,"t":0.24,"max":0.24})
-	rail_cd=RAIL_CD/pace
+	rail_cd=RAIL_CD/(pace*(1.0+IMPULSE_BOOST*gear[8]))
 	rail_show=0.28
 	return true
 
@@ -550,9 +753,13 @@ func combat(dt):
 		if hero==0: fired=fire_pistol(pace)
 		elif hero==1: fired=fire_shotgun(pace)
 		else: fired=fire_rifle(pace)
-		if fired: sound(0)
+		if fired:
+			sound(0)
+			attack_kick=max(attack_kick,[0.11,0.17,0.07][hero])
 	if rail_level>0 and rail_cd<=0:
-		if fire_railgun(pace): sound(3)
+		if fire_railgun(pace):
+			sound(3)
+			attack_kick=max(attack_kick,0.24)
 	if gear[2]>0 and zap<=0:
 		var source = pos
 		var chain = []
@@ -580,7 +787,7 @@ func is_chilled(m):
 	return gear[1]>0 and pos.distance_to(m.p)<ice_radius()
 
 func monster_tint(m):
-	var tint=[Color("b74158"),Color("95bb48"),Color("8260bd"),Color("eb423d")][m.kind]
+	var tint=[Color("b74158"),Color("95bb48"),Color("8260bd"),Color("eb423d"),Color("d9773a")][m.kind]
 	if m.flash>0: return WHITE
 	if is_chilled(m): tint=tint.lerp(ICE_TINT,0.48)
 	return tint
@@ -590,25 +797,39 @@ func tick(dt,direction):
 	note_time-=dt
 	rail_pop=max(0.0,rail_pop-dt)
 	rail_show=max(0.0,rail_show-dt)
-	pos=(pos+direction*dt*(190.0+gear[6]*11.0)).clamp(Vector2(30,88),Vector2(930,462))
+	attack_kick=max(0.0,attack_kick-dt)
+	hurt_anim=max(0.0,hurt_anim-dt)
+	moving=direction.length_squared()>0.001
+	if moving: walk_phase+=dt*10.0
+	pos=(pos+direction*dt*(190.0+gear[6]*11.0)).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
+	update_camera()
 	for f in effects.duplicate():
 		f[3]-=dt
 		if f[3]<=0: effects.erase(f)
 	for beam in beams.duplicate():
 		beam.t-=dt
 		if beam.t<=0: beams.erase(beam)
+	for burst in bursts.duplicate():
+		burst.t-=dt
+		if burst.t<=0: bursts.erase(burst)
 	if left>0:
 		spawn_cd-=dt
 		if spawn_cd<=0:
 			var roll=randf()
-			spawn(2 if wave>=3 and roll<0.2 else (1 if wave>=2 and roll<0.47 else 0))
+			var brute=brute_chance()
+			if roll<brute:
+				spawn(4)
+			else:
+				var pick=(roll-brute)/(1.0-brute) if brute>0.0 else roll
+				spawn(2 if wave>=3 and pick<0.2 else (1 if wave>=2 and pick<0.47 else 0))
 			left-=1
 			spawn_cd=wave_spawn_delay()
 	combat(dt)
 	for m in mobs:
 		m.flash-=dt
 		var d=pos.distance_to(m.p)
-		var v=[75,123,52,70][m.kind]+wave_speed_bonus(wave)
+		var v=[75,123,52,70,40][m.kind]+wave_speed_bonus(wave)
+		if m.kind==4: v=40.0+wave*2.6+max(0,wave-10)*11.0
 		if is_chilled(m): v*=0.68
 		if m.kind==3:
 			m.cd-=dt
@@ -618,7 +839,18 @@ func tick(dt,direction):
 				effects.append([m.aim,m.aim,RED,0.3])
 				m.cd=3.0
 		if mode!="run": return
-		if m.kind==2:
+		if m.kind==4:
+			m.cd-=dt
+			if m.cd>BRUTE_WINDUP:
+				m.aim=pos
+			elif m.cd<=0:
+				if pos.distance_to(m.aim)<BRUTE_RADIUS: hurt(BRUTE_DAMAGE)
+				bursts.append({"p":m.aim,"r":BRUTE_RADIUS,"t":0.38,"max":0.38})
+				m.cd=BRUTE_COOLDOWN
+			if mode!="run": return
+			if m.cd>BRUTE_WINDUP:
+				m.p=m.p.move_toward(pos,v*dt)
+		elif m.kind==2:
 			m.cd-=dt
 			if m.cd<=0:
 				fire_bullet(m)
@@ -626,16 +858,16 @@ func tick(dt,direction):
 			if d>210:
 				m.p=m.p.move_toward(pos,v*dt)
 			elif d<150:
-				m.p=(m.p-m.p.direction_to(pos)*v*0.75*dt).clamp(Vector2(24,75),Vector2(936,466))
+				m.p=(m.p-m.p.direction_to(pos)*v*0.75*dt).clamp(Vector2(24,75),Vector2(WORLD_W-24,WORLD_H-74))
 		else:
 			m.p=m.p.move_toward(pos,v*dt)
-		if d<[19,17,25,34][m.kind]:
-			hurt([12,9,20,26][m.kind])
+		if d<[19,17,25,34,32][m.kind]:
+			hurt([12,9,20,26,18][m.kind])
 			if mode!="run": return
 	for shot in shots.duplicate():
 		shot.p+=shot.v*dt
 		shot.life-=dt
-		if shot.life<=0 or shot.p.x<-12 or shot.p.x>972 or shot.p.y<-12 or shot.p.y>552:
+		if shot.life<=0 or shot.p.x<-12 or shot.p.x>WORLD_W+12 or shot.p.y<-12 or shot.p.y>WORLD_H+12:
 			shots.erase(shot)
 			continue
 		var victim=shot_victim(shot)
@@ -646,7 +878,7 @@ func tick(dt,direction):
 	for b in bullets.duplicate():
 		b.p+=b.v*dt
 		b.life-=dt
-		if b.life<=0 or b.p.x<0 or b.p.x>960 or b.p.y<0 or b.p.y>540:
+		if b.life<=0 or b.p.x<0 or b.p.x>WORLD_W or b.p.y<0 or b.p.y>WORLD_H:
 			bullets.erase(b)
 		elif pos.distance_to(b.p)<14:
 			bullets.erase(b)
@@ -659,14 +891,14 @@ func tick(dt,direction):
 			if pos.distance_to(drop[0])<16:
 				coins+=drop[1]
 				xp+=drop[1]
-				hp=min(cap,hp+0.32*gear[5])
+				hp=min(cap,hp+PICKUP_HEAL*gear[5])
 				drops.erase(drop)
 				sound(1)
 				while xp>=level+6:
 					xp-=level+6
 					level+=1
 					cap+=4
-					hp=min(cap,hp+16)
+					hp=min(cap,hp+LEVEL_HEAL)
 					pending_choices+=1
 				if pending_choices>0:
 					open_level_choice()
@@ -714,40 +946,40 @@ func stripes(x,y,n):
 			rect(x+i*16-j*2,y+2*j,8,2,Color("c48f3e"))
 
 func warehouse():
-	rect(0,0,960,540,Color("111e2a"))
-	for i in 15:
-		for j in 8:
+	rect(0,0,WORLD_W,WORLD_H,Color("111e2a"))
+	for i in int(ceil(WORLD_W/64.0)):
+		for j in int(ceil(WORLD_H/64.0)):
 			var x=i*64
 			var y=j*64
 			rect(x,y,63,63,Color("223341").lightened(0.009*((i*17+j*11)%4)))
 			rect(x+2,y+2,59,1,Color("314352"))
 			rect(x+4,y+4,3,3,Color("172532"))
 			rect(x+56,y+56,3,3,Color("172532"))
-	for i in 190:
-		rect((i*173)%960,(i*139)%490,2+i%9,2,Color("182735"))
-	for x in [82,874]:
-		for i in 14: rect(x,82+i*29,4,18,Color("786643"))
-	for y in [101,451]:
-		for i in 23: rect(96+34*i,y,22,3,Color("6b6245"))
-	label(480,309,"07",105,Color("304553"),0.5)
-	for x in [0,938]:
-		rect(x,0,22,480,DARK)
-		for j in 8:
+	for i in 285:
+		rect(fmod(i*173,WORLD_W),fmod(i*139,WORLD_H-50),2+i%9,2,Color("182735"))
+	for x in [82.0,WORLD_W-86.0]:
+		for i in range(int((WORLD_H-162)/29.0)+1): rect(x,82+i*29,4,18,Color("786643"))
+	for y in [101.0,WORLD_H-89.0]:
+		for i in range(int((WORLD_W-200)/34.0)+1): rect(96+34*i,y,22,3,Color("6b6245"))
+	label(WORLD_W/2.0,WORLD_H/2.0+39,"07",105,Color("304553"),0.5)
+	for x in [0.0,WORLD_W-22.0]:
+		rect(x,0,22,WORLD_H-60,DARK)
+		for j in int(ceil((WORLD_H-60)/64.0)):
 			rect(x+3,j*64,16,56,Color("384555"))
 			rect(x+6,j*64,4,56,Color("586171"))
-	for y in [47,475]:
-		rect(0,y,960,25,DARK)
-		for i in 20:
+	for y in [47.0,WORLD_H-65.0]:
+		rect(0,y,WORLD_W,25,DARK)
+		for i in int(ceil(WORLD_W/48.0)):
 			rect(i*48,y+2,45,19,Color("344555"))
 			rect(i*48,y+3,45,3,Color("536175"))
-		for x in [110,412,716]:
+		for x in [110.0,WORLD_W/2.0-67.0,WORLD_W-244.0]:
 			rect(x,y,134,25,Color("101b25"))
 			for j in 4: rect(x+3,y+3+j*5,128,3,Color("435366"))
 			stripes(x+7,y+16,8)
 			rect(x+44,y+2,46,4,CYAN)
 			glow(Vector2(x+67,y+5),91+5*sin(clock*4+x),CYAN)
-	for i in 40:
-		rect(fmod(i*293+clock*7,960),90+fmod(i*83+clock*3,380),2,2,Color(1,1,1,0.24))
+	for i in 60:
+		rect(fmod(i*293+clock*7,WORLD_W),90+fmod(i*83+clock*3,WORLD_H-160),2,2,Color(1,1,1,0.24))
 
 func sprite(p,rows,palette,scale_px):
 	var y=p.y-int(rows.size()*scale_px/2.0)
@@ -759,33 +991,63 @@ func sprite(p,rows,palette,scale_px):
 		y+=scale_px
 
 func worker(p,s):
-	var coat=HERO_COAT[hero]
-	sprite(p,["...00000...","..0112110..",".011121110.",".022222220.","..0444330..","..0333300..",".001550100.","01101210110","03102220330",".000330000.","..0300030..",".000...000."],[DARK,coat,coat.lightened(0.45),Color("435466"),CYAN,Color("977261")],s)
+	var frame=0
+	var bob=0.0
+	if mode=="run" and moving:
+		frame=1+(int(walk_phase)%2)
+		bob=-1.0 if frame==2 else 0.0
+	else:
+		bob=round(sin(clock*2.6+hero*0.9))
+	var pal=HERO_PALETTES[hero]
+	if mode=="run" and hurt_anim>0.14:
+		pal=HURT_PALETTE
+	sprite(p+Vector2(0,bob),HERO_FRAMES[hero][frame],pal,s)
 
 func monster(m):
 	var k=m.kind
 	var p=m.p.round()
-	var s=[3,2,4,6][k]
+	var s=[3,2,4,6,4][k]
 	draw_circle(p+Vector2(0,s*3),s*4,Color(0,0,0,0.3))
 	var tint=monster_tint(m)
 	if k==3 and m.cd<=0.95:
 		draw_circle(m.aim,70,Color(1,0.1,0.1,0.23))
 		draw_arc(m.aim,70,0,TAU,48,RED,2)
 		draw_arc(m.aim,max(1,70*m.cd),0,TAU,48,RED,3)
+	if k==4 and m.cd<=BRUTE_WINDUP:
+		var charge=clamp(1.0-m.cd/BRUTE_WINDUP,0.0,1.0)
+		draw_circle(m.aim,BRUTE_RADIUS,Color(1.0,0.55,0.12,0.11+0.13*charge))
+		draw_arc(m.aim,BRUTE_RADIUS,0,TAU,64,Color("ff9b3d"),3.0)
+		draw_arc(m.aim,max(2.0,BRUTE_RADIUS*m.cd/BRUTE_WINDUP),0,TAU,64,Color("ffd166"),4.0)
 	var rows=[".0.....0.",".10...01.",".0111110.","012111110","003303300","010000010","010222010","0.01110.0","..00.00.."]
 	if k==1: rows=["0.......0","10..0..01","110111011","011222110",".0033300.","..01110..",".00...00."]
-	if k>=2: rows=["01..0..10","021111120",".0111110.","110333011","210000012","110222011","000111000","10.000.01","..00.00.."]
-	sprite(p+Vector2(0,round(sin(clock*8+p.x)*2)),rows,[DARK,tint,tint.lightened(0.36),GOLD],s)
+	if k==2 or k==3: rows=["01..0..10","021111120",".0111110.","110333011","210000012","110222011","000111000","10.000.01","..00.00.."]
+	var pal=[DARK,tint,tint.lightened(0.36),GOLD]
+	if k==4:
+		rows=[
+			".....0000000.....",
+			"...0033333300....",
+			"..033111111330...",
+			".03222222222330..",
+			".03211111111230..",
+			"0321033333301230.",
+			"0321044444401230.",
+			"0321033333301230.",
+			"0321111111111230.",
+			".03211122111230..",
+			"..032211112230...",
+			"...0033223300....",
+			"....03000030.....",
+			"....030..030.....",
+		]
+		pal.append(Color("fff1c4"))
+	var bob_speed=4.0 if k==4 else 8.0
+	sprite(p+Vector2(0,round(sin(clock*bob_speed+p.x)*2)),rows,pal,s)
 	if k==2 and m.cd<=SHOOT_WINDOW:
 		var charge=clamp(1.0-m.cd/SHOOT_WINDOW,0.0,1.0)
 		draw_arc(p,25+charge*5,0,TAU,28,Color("ff6bb5",0.35+0.4*charge),2.0)
 		draw_circle(p+Vector2(0,-4),2.0+2.5*charge,Color("ffe27a",0.55+0.35*charge))
-	if k==3:
-		rect(330,76,300,9,DARK)
-		rect(330,76,300*m.life/m.max,9,RED)
-		label(480,104,"НАДЗИРАТЕЛЬ",13,WHITE,0.5)
 
-func arena():
+func arena_world():
 	for b in boxes:
 		glow(b,38,GOLD)
 		sprite(b,["00000000000","01222222210","02111111120","02133333120","00004440000","02114441120","02133333120","01222222210","00000000000"],[DARK,Color("845833"),GOLD,Color("4b3931"),WHITE],4)
@@ -837,15 +1099,25 @@ func arena():
 			var mid=f[0].lerp(f[1],0.5)+Vector2(8,-9)
 			draw_polyline(PackedVector2Array([f[0],mid,mid+Vector2(-16,18),f[1]]),CYAN,3)
 		else: draw_line(f[0],f[1],f[2],2)
+	for burst in bursts:
+		var fade=clamp(burst.t/burst.max,0.0,1.0)
+		var growth=1.0-fade
+		draw_circle(burst.p,burst.r,Color("ff9b3d",0.16*fade))
+		draw_arc(burst.p,burst.r*(0.45+0.62*growth),0,TAU,64,Color("ffc46b",fade),5.0*max(0.35,fade))
+		draw_arc(burst.p,burst.r*(0.25+0.8*growth),0,TAU,64,Color("ff7a3d",0.7*fade),3.0)
+	var recoil=clamp(attack_kick/0.24,0.0,1.0)
+	var body=pos-face*(2.2*recoil)
 	glow(pos,70,GOLD)
 	draw_circle(pos+Vector2(0,12),16,Color(0,0,0,0.35))
-	if safe<=0 or int(clock*19)%2==0:
-		worker(pos,3)
-		draw_held_weapon(pos+face*11.0,face.angle(),3 if rail_show>0.0 else hero,2)
+	if safe<=0 or hurt_anim>0.14 or int(clock*19)%2==0:
+		worker(body,3)
+		draw_held_weapon(body+face*(11.0-6.0*recoil),face.angle(),3 if rail_show>0.0 else hero,2)
 	if nearby()!=null:
-		var x=clamp(pos.x,97,863)
+		var x=clamp(pos.x,97,WORLD_W-97)
 		rect(x-88,pos.y-57,176,27,DARK)
 		label(x,pos.y-38,"E   Открыть за %d М"%price(),15,GOLD,0.5)
+
+func arena_hud():
 	rect(0,0,960,47,DARK)
 	label(18,21,"ОЗ   %d / %d"%[max(0,ceil(hp)),cap],14)
 	rect(18,29,170,7,Color("342739"))
@@ -857,6 +1129,11 @@ func arena():
 	label(635,28,"ВРАГИ   %02d"%(left+mobs.size()),15,GREY)
 	label(777,28,"%d М"%coins,18,GOLD)
 	label(942,28,"ESC   II",15,GREY,1)
+	for m in mobs:
+		if m.kind==3:
+			rect(330,76,300,9,DARK)
+			rect(330,76,300*m.life/m.max,9,RED)
+			label(480,104,"НАДЗИРАТЕЛЬ",13,WHITE,0.5)
 	if rest>0: label(480,124,"Передышка   •   %d"%ceil(rest),18,GOLD,0.5)
 	if note_time>0:
 		rect(0,500,960,40,DARK)
@@ -967,6 +1244,13 @@ func draw_item_icon(i,p,dim):
 		draw_circle(e,4.8,Color(GOLD,a))
 		draw_circle(e,2.4,Color("fff1c4",a))
 		draw_circle(e+Vector2(-3.4,-3.4),1.3,Color("e4d6ff",a))
+	elif i==8:
+		draw_circle(p,18,Color(DARK,a))
+		draw_circle(p,16,Color("3a2a66",a))
+		draw_arc(p,15.5,0,TAU,36,Color("a78bfa",a),1.8)
+		for off in [-4.5,4.5]:
+			var c=p+Vector2(off,0)
+			draw_polyline(PackedVector2Array([c+Vector2(-4.5,-7),c+Vector2(3,0),c+Vector2(-4.5,7)]),Color("ffe066",a),2.8)
 
 func draw_weapon_icon(id,p):
 	var rows=WEAPON_ROWS[id]
@@ -985,13 +1269,13 @@ func draw_held_weapon(p,ang,id,px=2):
 	var pal=WEAPON_PALETTES[id]
 	var cols=rows[0].length()
 	var flip=1.0 if cos(ang)>=0.0 else -1.0
-	draw_set_transform(p,ang,Vector2(px,px*flip))
+	draw_set_transform(p-cam,ang,Vector2(px,px*flip))
 	for yy in rows.size():
 		var row=rows[yy]
 		for xx in row.length():
 			if row[xx]!=".":
 				draw_rect(Rect2(xx-cols/2.0,yy-rows.size()/2.0,1.0,1.0),pal[int(row[xx])])
-	draw_set_transform(Vector2.ZERO)
+	draw_set_transform(-cam,0.0,Vector2.ONE)
 
 func weapon_badge(r,level,c):
 	var bx=r.position.x+r.size.x-34
@@ -1041,32 +1325,40 @@ func weapon_slots():
 	weapon_badge(second,rail_level,RARITY_EPIC)
 
 func item_card(i,x,y,w,h,have):
-	var tint = ITEM_COLORS[i]
+	var tint=ITEM_COLORS[i]
+	var module=i>=GENERAL_ITEMS
 	if have:
 		rect(x+2,y+3,w,h,Color(0,0,0,0.22))
-		rect(x,y,w,h,Color("132a3b"))
-		draw_rect(Rect2(x,y,w,h),Color("2d566c"),false,1)
+		rect(x,y,w,h,Color("1a1734") if module else Color("132a3b"))
+		draw_rect(Rect2(x,y,w,h),Color("9a6bff") if module else Color("2d566c"),false,1)
 		rect(x,y,4,h,tint)
 	else:
-		rect(x,y,w,h,Color("0f1e2c"))
-		draw_rect(Rect2(x,y,w,h),Color("1b3345"),false,1)
-		rect(x,y,3,h,Color("213c4f"))
-	var ix = x+14
-	var iy = y+int((h-52)/2)
-	rect(ix,iy,52,52,Color("0a1723") if have else Color("0c1a26"))
-	draw_rect(Rect2(ix,iy,52,52),Color(tint,0.6) if have else Color("21394b"),false,1)
-	draw_item_icon(i,Vector2(ix+26,iy+26),not have)
-	var tx = x+78
+		rect(x,y,w,h,Color("13182b") if module else Color("0f1e2c"))
+		draw_rect(Rect2(x,y,w,h),Color("4a3f78") if module else Color("1b3345"),false,1)
+		rect(x,y,3,h,Color("6a58a8") if module else Color("213c4f"))
+	var ix=x+12
+	var iy=y+14
+	rect(ix,iy,48,48,Color("0a1723") if have else Color("0c1a26"))
+	draw_rect(Rect2(ix,iy,48,48),Color(tint,0.65) if have else (Color("51458a") if module else Color("21394b")),false,1)
+	draw_item_icon(i,Vector2(ix+24,iy+24),not have)
+	var tx=x+70
+	var name_size=16 if i==8 else 18
 	if have:
-		label(tx,y+29,LOOT[i],19,WHITE,0)
-		rect(x+w-62,y+13,48,24,Color("0c2230"))
-		draw_rect(Rect2(x+w-62,y+13,48,24),Color(CYAN,0.6),false,1)
-		label(x+w-38,y+31,"+%d"%gear[i],17,CYAN,0.5)
-		label(tx,y+54,DESC[i],14,GREY,0)
+		label(tx,y+27,LOOT[i],name_size,WHITE,0)
+		rect(x+w-48,y+h-24,38,17,Color("141233") if module else Color("0c2230"))
+		draw_rect(Rect2(x+w-48,y+h-24,38,17),Color(CYAN,0.6),false,1)
+		label(x+w-29,y+h-11,"+%d"%gear[i],13,CYAN,0.5)
+		var lines=wrap_text(DESC[i],w-82,12)
+		for j in range(min(lines.size(),2)):
+			label(tx,y+48+j*15,lines[j],12,Color("c9bfe3") if module else GREY,0)
+		if module: label(tx,y+h-11,"МОДУЛЬ",11,Color("c8a8ff"),0)
 	else:
-		label(tx,y+29,LOOT[i],19,Color("587287"),0)
-		label(x+w-16,y+28,"НЕ НАЙДЕН",12,Color("496478"),1)
-		label(tx,y+54,DESC[i],14,Color("425b6f"),0)
+		label(tx,y+27,LOOT[i],name_size,Color("8275ad") if module else Color("587287"),0)
+		label(x+w-12,y+h-11,"НЕ НАЙДЕН",11,Color("6b5e96") if module else Color("496478"),1)
+		var lines=wrap_text(DESC[i],w-82,12)
+		for j in range(min(lines.size(),2)):
+			label(tx,y+48+j*15,lines[j],12,Color("5b527c") if module else Color("425b6f"),0)
+		if module: label(tx,y+h-11,"МОДУЛЬ",11,Color("6b5e96"),0)
 
 func inventory():
 	var px = 70.0
@@ -1085,24 +1377,24 @@ func inventory():
 	label(px+28,py+77,"ИНВЕНТАРЬ",32,GOLD,0)
 	label(px+pw-30,py+34,"T   /   ESC   —   ЗАКРЫТЬ",13,GREY,1)
 	var found = owned_items()
-	label(px+pw-30,py+75,"ПРЕДМЕТЫ   %d / 8"%found,16,CYAN,1)
-	var pip_w = 11.0
-	var pip_gap = 4.0
-	var pips_x = px+pw-30-(8*pip_w+7*pip_gap)
-	for i in 8:
+	label(px+pw-30,py+75,"ПРЕДМЕТЫ   %d / %d"%[found,LOOT.size()],16,CYAN,1)
+	var pip_w = 10.0
+	var pip_gap = 3.0
+	var pips_x = px+pw-30-(LOOT.size()*pip_w+(LOOT.size()-1)*pip_gap)
+	for i in LOOT.size():
 		var lit = i<gear.size() and gear[i]>0
 		rect(pips_x+i*(pip_w+pip_gap),py+83,pip_w,4,ITEM_COLORS[i] if lit else Color("203646"))
 	rect(px+28,py+96,pw-56,1,Color("214052"))
-	var cw = 375.0
-	var ch = 77.0
+	var cw = 246.0
+	var ch = 102.0
 	var start_x = px+28
 	var start_y = py+108
 	for i in LOOT.size():
-		var x = start_x+(i%2)*(cw+14)
-		var y = start_y+int(i/2.0)*(ch+6)
+		var x = start_x+(i%3)*(cw+12)
+		var y = start_y+int(i/3.0)*(ch+8)
 		item_card(i,x,y,cw,ch,i<gear.size() and gear[i]>0)
 	rect(px+28,py+ph-32,pw-56,1,Color("214052"))
-	label(px+30,py+ph-13,"Предметы выпадают из ящиков за монеты",13,GREY,0)
+	label(px+30,py+ph-13,"Общие улучшения и модули рельсотрона",13,GREY,0)
 	label(px+pw-174,py+ph-13,"Q — ВЫЙТИ В МЕНЮ",13,CYAN,1)
 	label(px+pw-30,py+ph-13,"СМЕНА НА ПАУЗЕ",13,GOLD,1)
 
@@ -1161,7 +1453,7 @@ func level_card(slot,item,chosen):
 	rect(cx-34,cy-34,68,68,Color("091724"))
 	draw_rect(Rect2(cx-34,cy-34,68,68),Color(tint,edge),false,1)
 	draw_item_icon(item,Vector2(cx,cy),false)
-	label(cx,y+128,LOOT[item],25,WHITE if chosen else Color("dbe7ef"),0.5)
+	label(cx,y+128,LOOT[item],21 if item==8 else 25,WHITE if chosen else Color("dbe7ef"),0.5)
 	var old=gear[item]
 	var preview="Новый предмет  →  +1" if old==0 else "Сейчас +%d  →  станет +%d"%[old,old+1]
 	label(cx,y+153,preview,15,tint,0.5)
@@ -1272,14 +1564,17 @@ func menu():
 	rect(58,434,395,44,GOLD if ready else GREY)
 	label(255,464,"НАЧАТЬ СМЕНУ     [ ENTER ]" if ready else "ПЕРСОНАЖ ЗАКРЫТ",20,DARK,0.5)
 	label(59,501,"WASD Ходьба   E Ящик   T Инвентарь   M Звук "+("−" if mute else "+"),15,GREY)
-	label(59,524,"Убийств   %d     /     "%record+("Лазер открыт" if record>=50 else "Лазер за 50 убийств"),15,CYAN)
+	label(59,524,"Убийств   %d     /     Рельсотрон: шанс 3%% в ящике"%record,15,CYAN)
 
 func _draw():
 	if mode=="menu":
 		menu()
 		return
+	draw_set_transform(-cam,0.0,Vector2.ONE)
 	warehouse()
-	arena()
+	arena_world()
+	draw_set_transform(Vector2.ZERO)
+	arena_hud()
 	if not level_choices.is_empty():
 		level_offer()
 		return

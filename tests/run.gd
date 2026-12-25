@@ -108,7 +108,7 @@ func check():
 	assert(g.choice_cursor==1)
 	press(g,KEY_2)
 	assert(g.level_choices.is_empty())
-	for i in 8:
+	for i in 9:
 		assert(g.gear[i]==before_upgrade[i]+(1 if i==offered[1] else 0))
 	# Второй выбор: стрелка влево зацикливается, выбор можно сделать мышкой.
 	g.xp=g.level+6-1
@@ -123,8 +123,21 @@ func check():
 	assert(g.choice_cursor==2)
 	click(g,Vector2(762,299))
 	assert(g.level_choices.is_empty())
-	for i in 8:
+	for i in 9:
 		assert(g.gear[i]==before_mouse[i]+(1 if i==offered_mouse[2] else 0))
+	# Здоровье 0.4: Аптечка лечит по 0.10 за уровень, новый уровень — +8 HP и +4 к запасу.
+	g.start()
+	g.left=0
+	g.mobs.clear()
+	g.drops=[[g.pos,1]]
+	g.hp=50.0
+	g.gear[5]=10
+	g.xp=6
+	g.tick(0.033,Vector2.ZERO)
+	assert(g.level==2 and g.cap==144 and is_equal_approx(g.hp,59.0))
+	assert(g.gear[8]==0 and g.gear[7]==0)
+	press(g,KEY_1)
+	assert(g.level_choices.is_empty())
 	# Фиолетовый стрелок не стреляет сразу, пуля летит медленнее героя.
 	g.start()
 	g.gun=999.0
@@ -157,14 +170,14 @@ func check():
 	assert(g.kills==1)
 	# Кристалл: попавшие в зону мобы получают холодный синеватый оттенок.
 	g.start()
-	var base=[Color("b74158"),Color("95bb48"),Color("8260bd"),Color("eb423d")]
+	var base=[Color("b74158"),Color("95bb48"),Color("8260bd"),Color("eb423d"),Color("d9773a")]
 	var ice=Color("7dccff")
 	assert(g.gear[1]==0)
-	for kind in 4:
+	for kind in 5:
 		var warm={"kind":kind,"p":g.pos+Vector2(60,0),"flash":0.0}
 		assert(not g.is_chilled(warm) and g.monster_tint(warm)==base[kind])
 	g.gear[1]=1
-	for kind in 4:
+	for kind in 5:
 		var cold_mob={"kind":kind,"p":g.pos+Vector2(60,0),"flash":0.0}
 		var cold=g.monster_tint(cold_mob)
 		assert(g.is_chilled(cold_mob) and cold==base[kind].lerp(ice,0.48))
@@ -181,6 +194,34 @@ func check():
 	g.mobs=[{"kind":2,"p":g.pos+Vector2(60,0),"life":50.0,"max":50.0,"flash":0.0,"cd":1.2,"aim":g.pos}]
 	g.queue_redraw()
 	await process_frame
+	# 0.4: три разных спрайта героев, покадровая анимация и камера расширенного склада.
+	assert(g.HERO_FRAMES.size()==3 and g.HERO_PALETTES.size()==3)
+	assert(g.HERO_PALETTES[0]!=g.HERO_PALETTES[1] and g.HERO_PALETTES[1]!=g.HERO_PALETTES[2])
+	assert(g.HERO_FRAMES[0][0][0].length()==13 and g.HERO_FRAMES[1][0][0].length()==15 and g.HERO_FRAMES[2][0][0].length()==13)
+	for hi in 3:
+		assert(g.HERO_FRAMES[hi].size()==3)
+		for fr in 3: assert(g.HERO_FRAMES[hi][fr].size()==14)
+	g.start()
+	assert(g.pos==Vector2(590,330) and g.cam==Vector2(110,60))
+	g.pos=Vector2(1150,582)
+	g.update_camera()
+	assert(g.cam==Vector2(220,120))
+	g.pos=Vector2(30,88)
+	g.update_camera()
+	assert(g.cam==Vector2.ZERO)
+	g.pos=Vector2(590,330)
+	g.update_camera()
+	assert(g.BOXES.size()==12)
+	for bp in g.BOXES:
+		assert(bp.x>=100 and bp.x<=g.WORLD_W-100 and bp.y>=100 and bp.y<=g.WORLD_H-100)
+	g.start()
+	g.left=0
+	g.mobs.clear()
+	g.drops.clear()
+	g.tick(0.05,Vector2.RIGHT)
+	assert(g.moving and g.walk_phase>0.0)
+	g.tick(0.05,Vector2.ZERO)
+	assert(not g.moving)
 	# Герои 0.2: доступность, условия открытия и выбор мышкой.
 	g.mobs.clear()
 	g.mode="menu"
@@ -211,7 +252,7 @@ func check():
 	assert(g.hero==1)
 	click(g,Vector2(200,456))
 	assert(g.mode=="run" and g.hero==1)
-	assert(g.cap==120 and g.hp==120 and g.gear==[0,0,0,0,0,0,0,0])
+	assert(g.cap==135 and g.hp==135 and g.gear==[0,0,0,0,0,0,0,0,0])
 	g.queue_redraw()
 	await process_frame
 	# Сохранение прогресса: убийства и победа над боссом 10-й волны переживают перезапуск.
@@ -296,6 +337,7 @@ func check():
 	var rifle_damage=4.4+0.55*1
 	assert(rifle_target.life==100.0 and rifle_far.life==100.0)
 	assert(g.shots.size()==1 and is_equal_approx(g.gun,0.15/1.032))
+	assert(g.attack_kick>0.0)
 	var rifle_shot=g.shots[0]
 	assert(is_equal_approx(rifle_shot.v.length(),560.0) and rifle_shot.v.x>0.0 and is_equal_approx(rifle_shot.v.y,0.0))
 	assert(is_equal_approx(rifle_shot.damage,rifle_damage))
@@ -312,11 +354,12 @@ func check():
 	g.mobs.clear()
 	g.effects.clear()
 	g.gear[7]=2
+	g.gear[8]=2
 	g.gear[3]=2
 	var rifle_buffed=dummy(g,g.pos+Vector2(150,0))
 	g.combat(0.01)
 	assert(rifle_buffed.life==100.0 and g.shots.size()==1)
-	assert(is_equal_approx(g.shots[0].damage,4.4+0.55*1+2*3.0))
+	assert(is_equal_approx(g.shots[0].damage,4.4+0.55*1))
 	assert(is_equal_approx(g.gun,0.15/(1.0+0.12*2+0.032)))
 	# Рельсотрон: второй слот, пробитие линии, улучшение повтора и анимация.
 	g.record=0
@@ -369,6 +412,45 @@ func check():
 	assert(is_equal_approx(both_front.life,100.0-14.0-29.0))
 	assert(is_equal_approx(both_back.life,100.0-29.0))
 	assert(g.gun>0.0 and g.rail_cd>0.0 and g.beams.size()==1)
+	# Модули рельсотрона: без оружия не выпадают и не предлагаются.
+	g.start()
+	g.mobs.clear()
+	g.effects.clear()
+	seed(99)
+	for trial in 60:
+		for item in g.roll_choices():
+			assert(item>=0 and item<g.GENERAL_ITEMS)
+	seed(2024)
+	for trial in 140:
+		g.coins=1000
+		g.boxes=[g.pos]
+		var had_rail=g.rail_level>0
+		var mods_before=[g.gear[7],g.gear[8]]
+		g.buy()
+		if not had_rail and g.rail_level==0:
+			assert(g.gear[7]==mods_before[0] and g.gear[8]==mods_before[1])
+	# После получения рельсотрона доступны оба эксклюзивных модуля.
+	g.start()
+	g.mobs.clear()
+	g.effects.clear()
+	g.gun=999.0
+	g.grant_railgun()
+	seed(31337)
+	var mod_offers=0
+	for trial in 120:
+		for item in g.roll_choices():
+			assert(item>=0 and item<g.LOOT.size())
+			if item>=g.GENERAL_ITEMS: mod_offers+=1
+	assert(mod_offers>0)
+	g.gear[7]=2
+	g.gear[8]=3
+	for k in 3:
+		dummy(g,g.pos+Vector2(90+90*k,0))
+	g.combat(0.01)
+	var laser_rail_damage=18.0+10.0*1+1.0+2.0*6.0
+	assert(is_equal_approx(g.mobs[0].life,100.0-laser_rail_damage))
+	assert(is_equal_approx(g.mobs[1].life,100.0-laser_rail_damage))
+	assert(is_equal_approx(g.rail_cd,1.05/(1.032*(1.0+0.10*3.0))))
 	# Ящики: рельсотрон выпадает примерно в 3% случаев, иначе — обычный пассивный предмет.
 	g.start()
 	g.mobs.clear()
@@ -388,6 +470,65 @@ func check():
 		else:
 			assert(g.rail_level==rail_before)
 	assert(g.rail_level==rail_drops and rail_drops>=2 and rail_drops<=20)
+	assert(g.gear[7]+g.gear[8]>0)
+	# Громила: появляется только с 11-й волны, доля растёт, удар по области можно переждать вне круга.
+	g.start()
+	g.wave=10
+	assert(g.brute_chance()==0.0)
+	g.wave=11
+	var brute_share_11=g.brute_chance()
+	g.wave=15
+	var brute_share_15=g.brute_chance()
+	g.wave=20
+	assert(brute_share_11>0.0 and brute_share_15>brute_share_11 and g.brute_chance()>brute_share_15)
+	assert(g.brute_chance()<=0.24)
+	g.start()
+	g.left=0
+	g.mobs.clear()
+	g.bursts.clear()
+	g.gun=999.0
+	g.wave=11
+	g.spawn(4)
+	var brute=g.mobs[0]
+	brute.p=g.pos+Vector2(260,0)
+	brute.cd=g.BRUTE_FIRST
+	var brute_start=brute.p
+	var brute_hp=g.hp
+	for step in 80:
+		g.tick(0.05,Vector2.ZERO)
+		if brute.cd<=g.BRUTE_WINDUP: break
+	assert(brute.cd<=g.BRUTE_WINDUP and brute.cd>0.0)
+	assert(brute.p.distance_to(brute_start)>100.0 and brute.aim==g.pos)
+	var brute_locked=brute.p
+	g.tick(0.05,Vector2.ZERO)
+	assert(brute.p.distance_to(brute_locked)<0.001)
+	for step in 40:
+		g.tick(0.05,Vector2.ZERO)
+		if not g.bursts.is_empty(): break
+	assert(g.bursts.size()==1 and is_equal_approx(g.bursts[0].r,g.BRUTE_RADIUS))
+	assert(is_equal_approx(g.hp,brute_hp-g.BRUTE_DAMAGE) and g.hurt_anim>0.0 and brute.cd>g.BRUTE_WINDUP)
+	g.start()
+	g.left=0
+	g.mobs.clear()
+	g.bursts.clear()
+	g.gun=999.0
+	g.wave=11
+	g.spawn(4)
+	var dodger=g.mobs[0]
+	dodger.p=g.pos+Vector2(260,0)
+	dodger.cd=g.BRUTE_FIRST
+	var dodge_hp=g.hp
+	for step in 80:
+		g.tick(0.05,Vector2.ZERO)
+		if dodger.cd<=g.BRUTE_WINDUP: break
+	var locked_aim=dodger.aim
+	g.pos=g.pos+Vector2(0,180)
+	g.update_camera()
+	assert(g.pos.distance_to(locked_aim)>g.BRUTE_RADIUS)
+	for step in 40:
+		g.tick(0.05,Vector2.ZERO)
+		if not g.bursts.is_empty(): break
+	assert(g.bursts.size()==1 and is_equal_approx(g.hp,dodge_hp))
 	g.record=0
 	g.boss10=false
 	g.hero=0
@@ -405,7 +546,7 @@ func check():
 				bosses+=1
 			g.queue_redraw()
 			await process_frame
-		var goal=Vector2(480+320*cos(i*0.024),270+140*sin(i*0.024))
+		var goal=Vector2(g.WORLD_W/2.0+400.0*cos(i*0.024),g.WORLD_H/2.0+180.0*sin(i*0.024))
 		if g.rest>0 and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
 		if g.nearby()!=null and g.coins>=g.price(): g.buy()
 		g.tick(0.033,g.pos.direction_to(goal))
@@ -422,4 +563,4 @@ func check():
 	print("level choices ",picks)
 	print("railgun level ",g.rail_level)
 	print(g.mode," kills ",g.kills," bosses ",bosses)
-	quit(0 if g.mode=="won" and g.wave==20 and bosses==4 and g.kills==959 and picks==42 and g.level==43 and g.rail_level==3 else 1)
+	quit(0 if g.mode=="won" and g.wave==20 and bosses==4 and g.kills==904 and picks==47 and g.level==48 and g.rail_level==3 else 1)
