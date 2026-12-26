@@ -312,7 +312,7 @@ func check():
 	g.gear[5]=10
 	g.xp=6
 	g.tick(0.033,Vector2.ZERO)
-	assert(g.level==2 and g.cap==144 and is_equal_approx(g.hp,58.95))
+	assert(g.level==2 and g.cap==104 and is_equal_approx(g.hp,58.95))
 	assert(g.gear[8]==0 and g.gear[7]==0)
 	press(g,KEY_1)
 	assert(g.level_choices.is_empty())
@@ -493,7 +493,7 @@ func check():
 	assert(g.hero==1)
 	click(g,Vector2(200,456))
 	assert(g.mode=="run" and g.hero==1)
-	assert(g.cap==135 and g.hp==135 and g.gear==[0,0,0,0,0,0,0,0,0,0])
+	assert(g.cap==100 and g.hp==100 and g.gear==[0,0,0,0,0,0,0,0,0,0])
 	g.queue_redraw()
 	await process_frame
 	# Сохранение прогресса: убийства и победа над боссом 10-й волны переживают перезапуск.
@@ -534,7 +534,7 @@ func check():
 	g.boss10=false
 	g.hero=0
 	g.start()
-	assert(g.rail_level==0 and g.cap==140 and g.owned_items()==0)
+	assert(g.rail_level==0 and g.cap==100 and g.owned_items()==0)
 	g.mobs.clear()
 	g.effects.clear()
 	var pistol_target=dummy(g,g.pos+Vector2(100,0))

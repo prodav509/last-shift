@@ -95,7 +95,7 @@ func check():
 			m.p=g.pos+Vector2.RIGHT*100
 			if wave==20: m.phase=2
 			g.hit(m,999999)
-		assert(w.count_parts(id)==5)
+		assert(w.count_parts(id)==(6 if id==2 else 5))
 		var prev=w.rewards.size()
 		w.unlock(g,2,"test")
 		assert(w.rewards.size()==prev)
@@ -140,7 +140,7 @@ func check():
 	g.free()
 	g=load_game(path)
 	assert(g.record==172 and g.boss10)
-	assert(g.workshop.owned==[31,31,31] and g.workshop.active==[11,11,11])
+	assert(g.workshop.owned==[31,31,95] and g.workshop.active==[11,11,11])
 	# Бронебойный бонус применяется к фактически поражённому боссу.
 	for id in 3:
 		g.hero=id

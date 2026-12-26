@@ -63,10 +63,10 @@ func check():
 	var d1=near.p.distance_to(g.pos); var d2=mid.p.distance_to(g.pos); var d3=far.p.distance_to(g.pos)
 	g.update_vest(0.01)
 	assert(g.vest_time==g.VEST_DURATION and g.vest_cd==g.VEST_COOLDOWN)
-	assert(near.p.distance_to(g.pos)>d1 and mid.p.distance_to(g.pos)>d2 and is_equal_approx(far.p.distance_to(g.pos),d3))
-	assert(g.VEST_DAMAGE_REDUCTION==0.5)
+	assert(near.p.distance_to(g.pos)>d1 and is_equal_approx(mid.p.distance_to(g.pos),d2) and is_equal_approx(far.p.distance_to(g.pos),d3))
+	assert(g.VEST_DAMAGE_REDUCTION==0.2 and g.VEST_PUSH_RADIUS==144)
 	g.gear[g.SHIELD]=0; g.shield=0.0; g.hp=g.cap; g.safe=0.0; g.vest_time=1.0
-	g.hurt(20.0); assert(is_equal_approx(g.hp,g.cap-10.0))
+	g.hurt(20.0); assert(is_equal_approx(g.hp,g.cap-16.0))
 	g.safe=0.0; g.hp=g.cap; g.vest_time=0.0; g.hurt(20.0); assert(is_equal_approx(g.hp,g.cap-20.0))
 	g.vest_time=0.0; g.vest_cd=1.0; g.update_vest(0.1); assert(g.vest_time==0.0)
 	# Дрон: отдельный слот, орбита, импульсы по трём ближайшим, независимый таймер.
@@ -92,7 +92,7 @@ func check():
 		g.loot_elapsed=1.0; g.queue_redraw(); await process_frame
 	# Ядро склада сохраняется в профиле и остаётся доступным в следующем забеге.
 	g.loot_current={}; g.loot_feed.clear()
-	quiet(g,20); g.test_mode=false; g.profile=ConfigFile.new(); g.save_path="user://unused_core082.cfg"; g.core_unlocked=false
+	quiet(g,20); g.mute=true; g.test_mode=false; g.profile=ConfigFile.new(); g.save_path="user://unused_core082.cfg"; g.core_unlocked=false
 	g.grant_boss_reward(g.CORE_ID)
 	assert(g.core_unlocked)
 	var saved=ConfigFile.new(); assert(saved.load("user://unused_core082.cfg")==OK and bool(saved.get_value("stats","core_unlocked",false)))
@@ -102,7 +102,7 @@ func check():
 	quiet(g,11); var brute=dummy(g,4,g.pos+Vector2(420,0)); brute.p=g.pos+Vector2(420,0)
 	var start_p=brute.p
 	g.tick(0.1,Vector2.ZERO)
-	var expected_speed=(40.0+11*2.6+(11-10)*11.0)*1.10
+	var expected_speed=(40.0+11*2.6+(11-10)*11.0)*0.99
 	assert(abs(start_p.distance_to(brute.p)-expected_speed*0.1)<0.05)
 	assert(abs(g.BOSS_ATTACK_INTERVAL_P1/2.28-0.90)<0.001 and abs(g.BOSS_ATTACK_INTERVAL_P2/1.65-0.90)<0.001)
 	# Урон Катушки, интервал рюкзака, шансы сердечек и параметры Щита не изменены.

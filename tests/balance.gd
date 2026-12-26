@@ -1,4 +1,5 @@
 extends SceneTree
+var dodge_enabled=OS.get_cmdline_user_args().has("--dodge")
 const SEEDS=[1,2,3,4,5,7,11,13,17,21,42,77,101,123,202,314,555,808,900,1001]
 const RECORD=[0,150,300]
 const NO_RAIL_BUILDS=[
@@ -94,6 +95,18 @@ func simulate(g,index,seed_value,mode,preset=[]):
 				var gap=away.length()
 				if gap>0.01 and gap<175.0: escape+=away/gap*(175.0-gap)
 			if escape.length()>0.01: move_dir=(move_dir+escape.normalized()*1.35).normalized()
+		# Уклоняемся от отмеченных зон и не идём прямо на ближайшего врага.
+		if dodge_enabled:
+			var dodge=Vector2.ZERO
+			for enemy in g.mobs:
+				var away=g.pos-enemy.p
+				var distance=away.length()
+				if distance>0 and distance<80 and move_dir.dot(away)<0:
+					dodge+=away.normalized()*(80-distance)/32.0
+				if enemy.kind==3 and enemy.attack in ["slam","mines","pulse"]:
+					var offset=g.pos-enemy.aim
+					if offset.length()<155: dodge+=offset.normalized()*2.2
+			move_dir=(move_dir+dodge).normalized()
 		g.tick(0.033,move_dir)
 		if only_stragglers: stalled+=1
 		else: stalled=0

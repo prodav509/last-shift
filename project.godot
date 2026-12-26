@@ -15,7 +15,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 [application]
 
 config/name="Последняя смена"
-config/version="0.7.1"
+config/version="0.8.3"
 run/main_scene="res://warehouse.tscn"
 config/features=PackedStringArray("4.8", "GL Compatibility")
 

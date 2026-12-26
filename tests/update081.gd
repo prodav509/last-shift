@@ -104,8 +104,12 @@ func check():
 	var red=mob(g,0,g.pos+Vector2(220,0)); g.player_vel=Vector2(0,190)
 	var p0=red.p; g.mob_move(red,0.2,80.0); var delta=red.p-p0
 	assert(abs(delta.y)>0.15 and delta.x<-1.0)
-	var tank=mob(g,1,g.pos+Vector2(180,0)); tank["ai_cd"]=0.0; p0=tank.p; g.mob_move(tank,0.2,130.0)
-	assert(tank["lunge"]>0.0 and tank.p.x<p0.x and tank.p.y!=p0.y)
+	var tank=mob(g,1,g.pos+Vector2(120,0)); tank["ai_cd"]=0.0; p0=tank.p; g.mob_move(tank,0.2,130.0)
+	assert(tank.hover==g.HOVER and tank.p==p0)
+	g.mob_move(tank,g.HOVER,130.0)
+	assert(tank.lunge>0.0 and tank.p==p0)
+	g.mob_move(tank,0.1,130.0)
+	assert(tank.p.x<p0.x)
 	var shooter=mob(g,2,g.pos+Vector2(185,0)); shooter["ai_cd"]=0.0; p0=shooter.p; g.mob_move(shooter,0.2,55.0)
 	assert(abs(shooter.p.y-p0.y)>1.0 and abs(shooter.p.x-p0.x)<abs(shooter.p.y-p0.y))
 	# Разделение стаи: два почти совпавших врага расходятся.

@@ -6,7 +6,7 @@ const LOOT = ["Магнит","Кристалл","Катушка","Часы","П�
 const DESC = ["Дальше притягивает монеты и опыт","Замедляет врагов в синем круге","Цепная молния бьёт несколько целей","Чаще атаки и появление врагов","Режет врагов вблизи","Золото лечит. От 85% ОЗ эффект вдвое слабее","Повышает скорость движения","Модуль рельсотрона: +5,58 урона за уровень","Модуль рельсотрона: короче перезарядка","+8 щита. Восстанавливается постепенно после паузы"]
 const HERO = ["Охранник","Грузчик","Наёмник"]
 const HERO_WEAPON = ["Пистолет","Дробовик","Автомат"]
-const HERO_HP = [140,135,100]
+const HERO_HP = [100,100,100]
 const HERO_COAT = [Color("ffbe51"),Color("66e5e0"),Color("c79aff")]
 const LOADER_KILLS = 150
 const GOLD = Color("ffbe51")
@@ -178,7 +178,7 @@ const BRUTE_SWEEP_RADIUS=116.0
 const BRUTE_SWEEP_HALF=1.10
 const BRUTE_SWEEP_DAMAGE=22.0
 const BRUTE_LEAD_TIME=0.9
-const BRUTE_SPEED_MULT=1.10
+const BRUTE_SPEED_MULT=0.99
 const BOSS_ATTACK_INTERVAL_P1=2.052
 const BOSS_ATTACK_INTERVAL_P2=1.485
 const BACKPACK_DAMAGE=0.68
@@ -192,9 +192,9 @@ const CORE_ID="warehouse_core"
 const VEST_DURATION=2.0
 const VEST_COOLDOWN=25.0
 const VEST_TRIGGER_RADIUS=155.0
-const VEST_PUSH_RADIUS=180.0
+const VEST_PUSH_RADIUS=144.0
 const VEST_PUSH_DISTANCE=64.0
-const VEST_DAMAGE_REDUCTION=0.50
+const VEST_DAMAGE_REDUCTION=0.20
 const DRONE_INTERVAL=2.2
 const DRONE_RANGE=300.0
 const DRONE_DAMAGE=10.0
@@ -205,6 +205,7 @@ const HEART_BRUTE_CHANCE=0.03
 const HEART_NORMAL_HEAL=0.05
 const HEART_BRUTE_HEAL=0.10
 const HEART_PICKUP_RADIUS=40.0
+const SLOT_CORE=Rect2(550,432,60,60)
 const SLOT_BACK=Rect2(742,432,66,60)
 const SLOT_VEST=Rect2(678,432,60,60)
 const SLOT_DRONE=Rect2(614,432,60,60)
@@ -240,8 +241,8 @@ const XP_BLUE=Color("359bff")
 var effects = []
 var boxes = []
 var gear = []
-var hp = 140.0
-var cap = 140
+var hp = 100.0
+var cap = 100
 var wave = 1
 var coins = 0
 var kills = 0
@@ -301,9 +302,9 @@ const BOSS_REWARD_TABLES={
 }
 const BOSS_REWARD_INFO={
 	BACKPACK_ID:{"name":"Рюкзак с мини-пулемётом","rarity":"ЭПИЧЕСКИЙ","badge":"СПИНА","color":Color("c77dff"),"bonus":"Автоатака по врагам   •   не занимает слот оружия"},
-	VEST_ID:{"name":"Импульсный жилет","rarity":"ЭПИЧЕСКИЙ","badge":"ЖИЛЕТ","color":Color("ffad5c"),"bonus":"Купол на 2 с раз в 25 с   •   −50% урона и отталкивание"},
-	DRONE_ID:{"name":"Дрон-помощник","rarity":"ЭПИЧЕСКИЙ","badge":"ДРОН","color":Color("66e5e0"),"bonus":"Летает рядом   •   энергетические импульсы по 3 целям"},
-	CORE_ID:{"name":"Ядро склада","rarity":"ЭПИЧЕСКИЙ","badge":"НАВСЕГДА","color":Color("ffe066"),"bonus":"Открывает «Осколок Ядра» для будущих забегов"},
+	VEST_ID:{"name":"Импульсный жилет","rarity":"ЭПИЧЕСКИЙ","badge":"КОРПУС","color":Color("ffad5c"),"bonus":"Сфера на 2 с раз в 25 с   •   −20% урона и отталкивание"},
+	DRONE_ID:{"name":"Дрон-помощник","rarity":"ЭПИЧЕСКИЙ","badge":"ПОМОЩНИК","color":Color("66e5e0"),"bonus":"Летает рядом   •   энергетические импульсы по 3 целям"},
+	CORE_ID:{"name":"Осколок Ядра","rarity":"ЭПИЧЕСКИЙ","badge":"НАВСЕГДА","color":Color("ffe066"),"bonus":"Косметический спутник для будущих забегов"},
 	"reserved_warden_1":{"name":"Награда Надзирателя I","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("ffbe51"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
 	"reserved_warden_2":{"name":"Награда Надзирателя II","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("ffbe51"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
 	"reserved_ram_1":{"name":"Награда Тарана I","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("c77dff"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
@@ -374,6 +375,7 @@ var backpack_kick=0.0
 var backpack_alt=false
 var vest_owned=false
 var drone_owned=false
+var vest_origin=Vector2.ZERO
 var vest_time=0.0
 var vest_cd=0.0
 var drone_cd=0.0
@@ -415,6 +417,7 @@ func art_texture(key):
 	return ImageTexture.create_from_image(img)
 
 func _ready():
+	texture_filter=CanvasItem.TEXTURE_FILTER_NEAREST
 	for key in ITEM_ART: icons.append(art_texture(key))
 	cargo_art=art_texture("cargo")
 	profile.load(save_path)
@@ -574,7 +577,8 @@ func enemy_xp(kind,w=0):
 	return XP_BASE[kind]*xp_wave_scale(w)
 
 func xp_need():
-	return level+6
+	var progress=clampf((level-1)/39.0,0.0,1.0)
+	return (level+6)*(1.0+0.25*progress*progress)
 
 func update_camera():
 	cam=Vector2(clamp(pos.x-VIEW_W/2.0,0.0,WORLD_W-VIEW_W),clamp(pos.y-VIEW_H/2.0,0.0,WORLD_H-VIEW_H))
@@ -644,7 +648,7 @@ func loot_item_bonus(item,rank):
 func weapon_loot_bonus(id,old_rank,new_rank,is_new):
 	if is_new:
 		var interval=weapon_interval(id,attack_pace())
-		return "Урон %s   •   Интервал %s с   •   Дальность %d"%[num(weapon_damage(id,new_rank),1),num(interval,2),[280,205,310,440,335][id]]
+		return "Урон %s   •   Интервал %s с   •   Дальность %s"%[num(weapon_damage(id,new_rank),1),num(interval,2),num(attack_range(id),1)]
 	var gain=weapon_damage(id,new_rank)-weapon_damage(id,old_rank)
 	var text="Урон +%s за выстрел   •   Уровень оружия %d → %d"%[num(gain,2),old_rank,new_rank]
 	if id==3: text+="   •   +1 цель луча"
@@ -1078,7 +1082,7 @@ func spawn(kind):
 	var life = [17,12,52,410,BRUTE_BASE_HP][kind]*wave_health_scale(wave)
 	if kind==3: life*={5:1.55,10:1.65,15:1.60,20:1.55}.get(wave,1.5)*BOSS_HEALTH_BUFF.get(wave,1.0)
 	var delay = SHOOT_FIRST if kind==2 else (BRUTE_FIRST if kind==4 else (2.25 if kind==3 else 2.5))
-	mobs.append({"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p,"stride":0.0,"lift":0.0,"phase":1,"pattern":0,"attack":"","dash":false,"batk":"","bdir":Vector2.RIGHT,"side":1.0 if int(p.x*0.13+p.y*0.07)%2==0 else -1.0,"ai_phase":fmod(p.x*0.017+p.y*0.011,TAU),"lunge":0.0,"ai_cd":0.6+fmod(abs(p.x*0.013+p.y*0.007),1.4)})
+	mobs.append({"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p,"stride":0.0,"lift":0.0,"phase":1,"pattern":0,"attack":"","dash":false,"batk":"","bdir":Vector2.RIGHT,"side":1.0 if int(p.x*0.13+p.y*0.07)%2==0 else -1.0,"ai_phase":fmod(p.x*0.017+p.y*0.011,TAU),"lunge":0.0,"ai_cd":0.2+fmod(abs(p.x*0.013+p.y*0.007),0.7)})
 
 func boss_damage(base):
 	return round(base*float(BOSS_DAMAGE_BUFF.get(wave,1.0))*10.0)/10.0
@@ -1115,11 +1119,13 @@ const SWEEP_DELAY=0.65
 func boss_tick(m,dt,v):
 	if wave==20 and m.phase==1 and m.life<=m.max*0.5:
 		m.phase=2
+		m.transition=1.1
 		m.pattern=0
 		m.cd=1.1
 		m.attack=""
 		m.dash=false
 		notify("ФАЗА II   •   Перегрузка ядра",RED)
+	if m.get("transition",0.0)>0: m.transition=maxf(0,m.transition-dt)
 	if m.dash:
 		var origin=m.p
 		m.p=m.p.move_toward(m.aim,dt*(860 if m.phase==2 else 680))
@@ -1136,19 +1142,22 @@ func boss_tick(m,dt,v):
 		return
 	if m.attack=="":
 		var sequence={5:["slam","cross"],10:["dash","fan","lanes"],15:["summon","pulse","mines","ring"],20:["slam","fan","cross","spiral","pulse"]}.get(wave,["slam"])
-		if m.phase==2: sequence=["dash","summon","mines","spiral","fan","cross","pulse"]
+		if m.phase==2: sequence=["dash","summon","mines","spiral","surge","fan","cross","pulse"]
 		m.attack=sequence[m.pattern%sequence.size()]
 		if m.attack=="summon" and m.pattern>=6: m.attack="pulse"
 		m.aim=pos
+		if m.attack=="surge": m.aim=m.p
 		if m.attack=="ring": m.aim=pos+pos.direction_to(m.p)*110
 		if m.attack=="dash":
 			var dir=m.p.direction_to(pos)
 			if dir==Vector2.ZERO: dir=Vector2.RIGHT
 			m.aim=(m.p+dir*min(720,m.p.distance_to(pos)+50)).clamp(Vector2(30,80),Vector2(WORLD_W-30,WORLD_H-75))
 	if m.cd>0:
-		if m.attack not in ["dash","fan","sweep","spiral","lanes"]: m.p=m.p.move_toward(pos,dt*v*0.65)
+		if m.attack not in ["dash","fan","sweep","spiral","lanes","surge"]: m.p=m.p.move_toward(pos,dt*v*0.65)
 		return
 	match m.attack:
+		"surge":
+			bursts.append({"p":m.p,"surge":true,"t":1.20,"max":1.20,"struck":false})
 		"ring":
 			var d=pos.distance_to(m.aim)
 			if d>=64 and d<=165: hurt(boss_damage(26))
@@ -1179,7 +1188,9 @@ func boss_tick(m,dt,v):
 	m.swept=m.attack=="sweep"
 	if not m.swept: m.pattern+=1
 	m.attack=""
-	m.cd=BOSS_ATTACK_INTERVAL_P2 if m.phase==2 else BOSS_ATTACK_INTERVAL_P1
+	m.cd=BOSS_ATTACK_INTERVAL_P1
+	if m.phase==2:
+		m.cd=[BOSS_ATTACK_INTERVAL_P2,1.22,1.84,1.34,2.1,1.25,1.76,1.28][m.pattern%8]
 
 func heart_drop_chance(kind):
 	if kind==4: return HEART_BRUTE_CHANCE
@@ -1272,6 +1283,13 @@ func mob_pressure(w=0):
 	if w<=0: w=wave
 	return clamp((w-1)/10.0,0.0,1.0)
 
+func mob_speed(kind):
+	if kind==4: return (40.0+wave*2.6+max(0,wave-10)*11.0)*BRUTE_SPEED_MULT
+	if kind==1: return (75.0+wave_speed_bonus(wave))*1.10
+	return [75,0,52,70][kind]+wave_speed_bonus(wave)
+
+const HOVER=0.72
+const DIVE_TIME=0.19
 func mob_move(m,dt,v):
 	var kind=m.kind
 	var pressure=mob_pressure()
@@ -1279,8 +1297,9 @@ func mob_move(m,dt,v):
 	var phase=float(m.get("ai_phase",0.0))
 	var bounds_min=Vector2(24,75)
 	var bounds_max=Vector2(WORLD_W-24,WORLD_H-74)
-	var aim_lead=[0.32,0.22,0.18][kind]
-	var toward=m.p.direction_to((pos+player_vel.limit_length(230.0)*aim_lead).clamp(bounds_min,bounds_max))
+	var aim_lead=[0.14,0.08,0.18][kind]
+	var lead=aim_lead*smoothstep(0.0,100.0,m.p.distance_to(pos))
+	var toward=m.p.direction_to((pos+player_vel.limit_length(230.0)*lead).clamp(bounds_min,bounds_max))
 	if toward==Vector2.ZERO: toward=Vector2.RIGHT
 	var perp=Vector2(-toward.y,toward.x)*side
 	var sep=mob_separation(m)
@@ -1288,36 +1307,59 @@ func mob_move(m,dt,v):
 	if kind==0:
 		# Быстрые одиночки режут угол и зигзагом обходят с фланга.
 		var weave=sin(anim_time*2.8+phase)
-		var dir=(toward+perp*pressure*(0.10+0.12*weave)+sep*0.85).normalized()
+		var dir=(toward+perp*pressure*(0.22+0.18*weave)+sep*0.85).normalized()
+		# Вблизи бегун сохраняет инерцию, позволяя увернуться поперёк курса.
+		if m.has("heading"): dir=m.heading.slerp(dir,minf(1,dt*6.0)).normalized()
+		m.heading=dir
 		m.p=(m.p+dir*step).clamp(bounds_min,bounds_max)
 	elif kind==1:
-		# Грузные охотники чередуют широкий заход и короткий рывок по цели.
-		m["lunge"]=max(0.0,float(m.get("lunge",0.0))-dt)
-		m["ai_cd"]=float(m.get("ai_cd",0.0))-dt
+		# Точка рывка фиксируется в начале зависания. Урон остаётся контактным.
+		m.ai_cd=m.get("ai_cd",0.0)-dt
 		var gap=m.p.distance_to(pos)
-		if wave>=5 and m["lunge"]<=0.0 and m["ai_cd"]<=0.0 and gap>95.0 and gap<340.0:
-			m["lunge"]=0.20+0.10*pressure
-			m["ai_cd"]=3.8+0.4*abs(side)
-		var lunging=m["lunge"]>0.0
-		var flank=(0.12+0.26*pressure) if lunging else (0.18*pressure)
-		var dir=(toward+perp*flank+sep*(0.20 if lunging else 0.55)).normalized()
-		m.p=(m.p+(dir*step*(1.0+0.10*pressure if lunging else 1.0))).clamp(bounds_min,bounds_max)
+		if m.get("recover",0.0)>0:
+			m.recover-=dt
+			return
+		if m.get("hover",0.0)>0:
+			m.hover=maxf(0,m.hover-dt)
+			if m.hover==0: m.lunge=DIVE_TIME
+			return
+		if m.get("lunge",0.0)>0:
+			m.p=m.p.move_toward(m.aim,minf(dt,m.lunge)*510)
+			m.lunge=maxf(0,m.lunge-dt)
+			if m.lunge==0: m.recover=0.5
+			return
+		if m.ai_cd<=0 and gap>48 and gap<210:
+			m.hover=HOVER
+			m.aim=m.p.move_toward(pos,510*DIVE_TIME)
+			m.ai_cd=4.8+0.6*abs(sin(phase))
+			return
+		var dir=(toward+perp*(0.32+pressure*0.22)+sep*0.65).normalized()
+		m.p=(m.p+dir*step).clamp(bounds_min,bounds_max)
 	elif kind==2:
 		# Стрелок держит дистанцию и постоянно смещается поперёк линии огня.
 		var radial=0.0
+		if m.cd<=SHOOT_WINDOW:
+			if not m.has("locked"): m.locked=shooter_aim(m)
+			return
 		if m.p.distance_to(pos)>215.0: radial=1.0
 		elif m.p.distance_to(pos)<155.0: radial=-1.0
-		var dir=(toward*radial+perp*(0.45*(0.35+0.65*pressure))).normalized()
+		var dir=(toward*radial+perp*(0.45*(0.35+0.65*pressure))+sep*0.45).normalized()
 		var nxt=(m.p+dir*step).clamp(bounds_min,bounds_max)
-		if not is_equal_approx(nxt.x,m.p.x+dir.x*step) and abs(dir.x)>0.01: m["side"]=-side
+		if nxt.distance_to(m.p)<step*0.45: m["side"]=-side
 		m.p=nxt
 
-func fire_bullet(m):
+func shooter_aim(m):
+	if m.has("locked"): return m.locked
 	var from=m.p
 	var travel=from.distance_to(pos)/BULLET_SPEED
 	var pressure=mob_pressure()
 	var expected=(pos+player_vel.limit_length(230.0)*min(0.35*max(0.25,pressure),travel*0.12*max(0.25,pressure))).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
-	var dir=from.direction_to(expected)
+	return expected
+
+func fire_bullet(m):
+	var from=m.p
+	var dir=from.direction_to(shooter_aim(m))
+	m.erase("locked")
 	if dir==Vector2.ZERO: dir=Vector2.RIGHT
 	bullets.append({"p":from,"v":dir*BULLET_SPEED,"life":BULLET_LIFE,"damage":mob_bullet_damage()})
 	effects.append([from,from+dir*16,Color("ff8fc7"),0.12])
@@ -1383,12 +1425,17 @@ func fire_shotgun(pace):
 	cooldown[1]=weapon_interval(1,pace)
 	return true
 
+func attack_range(id):
+	return AIM_RANGES[id]*(1.15 if id==2 and workshop.installed(2,5) else 1.0)
+
 func fire_rifle(pace):
-	var target = nearest(pos,RIFLE_RANGE,[])
+	var target = nearest(pos,attack_range(2),[])
 	if target==null: return false
 	face=pos.direction_to(target.p)
 	var muzzle=pos+face*15.0
-	shots.append({"p":muzzle,"v":face*RIFLE_SHOT_SPEED,"life":RIFLE_SHOT_LIFE,"damage":weapon_damage(2,ranks[2]),"boss_damage":weapon_damage(2,ranks[2],true)})
+	var critical=workshop.installed(2,6) and randf()<0.05
+	var multiplier=2 if critical else 1
+	shots.append({"critical":critical,"p":muzzle,"v":face*RIFLE_SHOT_SPEED,"life":RIFLE_SHOT_LIFE,"damage":weapon_damage(2,ranks[2])*multiplier,"boss_damage":weapon_damage(2,ranks[2],true)*multiplier})
 	effects.append([muzzle,muzzle+face*11,Color("8de9ff"),0.055])
 	cooldown[2]=weapon_interval(2,pace)
 	return true
@@ -1516,7 +1563,7 @@ const AIM_RANGES=[PISTOL_RANGE,SHOTGUN_RANGE,RIFLE_RANGE,RAIL_RANGE,PLASMA_RANGE
 func update_stance(dt,firing=false):
 	var reach=0.0
 	for id in weapons:
-		if id>=0: reach=max(reach,AIM_RANGES[id])
+		if id>=0: reach=max(reach,attack_range(id))
 	var target=nearest(pos,reach+64,[])
 	var goal=facing
 	if firing or (aim_time>0 and (target==null or attack_kick>0)):
@@ -1568,7 +1615,8 @@ func brute_tick(m,dt,v):
 		else:
 			m.aim=brute_prediction()
 			var before=m.p
-			m.p=m.p.move_toward(pos,v*dt*(1.0-m.lift)*smoothstep(0.0,0.24,m.cd-BRUTE_WINDUP))
+			var chase=pos+player_vel.limit_length(160)*0.12*smoothstep(75.0,200.0,m.p.distance_to(pos))
+			m.p=m.p.move_toward(chase,v*dt*(1.0-m.lift)*smoothstep(0.0,0.24,m.cd-BRUTE_WINDUP))
 			m.stride+=before.distance_to(m.p)*0.065
 			return
 	if m.cd>0: return
@@ -1596,6 +1644,7 @@ func update_vest(dt):
 	vest_cd=max(0.0,vest_cd-dt)
 	if vest_time>0.0 or vest_cd>0.0: return
 	if nearest(pos,VEST_TRIGGER_RADIUS,[])==null: return
+	vest_origin=pos
 	vest_time=VEST_DURATION
 	vest_cd=VEST_COOLDOWN
 	for m in mobs.duplicate():
@@ -1670,6 +1719,12 @@ func tick(dt,direction):
 		if beam.t<=0: beams.erase(beam)
 	for burst in bursts.duplicate():
 		burst.t-=dt
+		if burst.has("surge") and not burst.struck:
+			var radius=surge_radius(burst)
+			if abs(pos.distance_to(burst.p)-radius)<=15:
+				burst.struck=true
+				hurt(boss_damage(20))
+				if mode!="run": return
 		if burst.t<=0: bursts.erase(burst)
 	if left>0:
 		spawn_cd-=dt
@@ -1691,8 +1746,7 @@ func tick(dt,direction):
 	for m in mobs.duplicate():
 		m.flash-=dt
 		var d=pos.distance_to(m.p)
-		var v=[75,123,52,70,40][m.kind]+wave_speed_bonus(wave)
-		if m.kind==4: v=(40.0+wave*2.6+max(0,wave-10)*11.0)*BRUTE_SPEED_MULT
+		var v=mob_speed(m.kind)
 		if is_chilled(m): v*=(0.68-0.04*bonus("slow"))*(1+0.035*threat())
 		if m.kind==3:
 			boss_tick(m,dt,v)
@@ -1929,7 +1983,7 @@ func brute_sprite(m,tint):
 		var near=m["batk"]=="near"
 		var fist=center+Vector2(32*side,7-18*m.lift+4*step*side)
 		if near: fist=center+Vector2(side*(32+14*m.lift),7-8*m.lift+4*step*side)
-		sprite(fist,[".0000.","022210","011110","033330","004400","011110","011110",".0000."],pal,4)
+		sprite(fist,[".00000.","0322210","0311110","0113110","0000000","0434340","0111110","0131310",".00000."],pal,4)
 	sprite(center,[
 		".....00000.....",
 		".0000333330000.",
@@ -1942,6 +1996,9 @@ func brute_sprite(m,tint):
 		"...031111130...",
 		"...000444000...",
 		"...033000330..."],pal,4)
+	sprite(center+Vector2(0,-8),[".0000000.","033333330","030000030","014454410",".0111110.","..03030.."],pal,3)
+	for side in [-1,1]:
+		sprite(center+Vector2(side*18,-10),[".220.","21110","01310","03330"],pal,3)
 
 func spiral_dirs(m):
 	var dirs=[]
@@ -1950,7 +2007,17 @@ func spiral_dirs(m):
 		dirs.append(Vector2.RIGHT.rotated(m.p.angle_to_point(m.aim)+i*TAU/count))
 	return dirs
 
+func surge_radius(burst):
+	return lerpf(40,310,1.0-clampf(burst.t/burst.max,0,1))
+
 func boss_warning(m):
+	if m.attack=="surge":
+		draw_arc(m.p,175,0,TAU,96,Color("ff3b94",0.16),270)
+		for radius in [40,310]:
+			draw_arc(m.p,radius,0,TAU,96,Color("ff638d"),2)
+		draw_arc(m.p,40+270*(1-m.cd/0.95),0,TAU,96,GOLD,3)
+		label(m.p.x,m.p.y-66,"ВОЛНА ЯДРА",15,WHITE,0.5)
+		return
 	if m.attack=="ring":
 		draw_arc(m.aim,114.5,0,TAU,80,Color(RARITY_EPIC,0.28),101)
 		for radius in [64,165]: draw_arc(m.aim,radius,0,TAU,80,RARITY_EPIC,3)
@@ -2100,7 +2167,26 @@ func boss_sprite(m):
 		20:
 			# На второй фазе раскрывается броня реактора.
 			var overload=m.phase==2
-			var radius=37 if overload else 31
+			if overload:
+				var opening=1.0-m.get("transition",0.0)/1.1
+				var hot=Color("ff3686").lerp(Color("ff8934"),0.35+0.3*sin(t*8))
+				if m.flash>0: hot=WHITE
+				glow(p,86+9*sin(t*7),hot)
+				var rim=24+opening*16+sin(t*6)*2
+				if opening<1:
+					draw_arc(p,30+opening*88,0,TAU,64,Color(hot,1-opening),6)
+				for k in 6:
+					var arc=t*1.6+k*TAU/6
+					var anchor=p+Vector2.RIGHT.rotated(arc)*rim
+					draw_line(p,anchor,Color(hot,0.6),2)
+					draw_arc(p,rim,arc-0.31,arc+0.31,12,DARK,10)
+					draw_arc(p,rim,arc-0.26,arc+0.26,12,hot,5)
+					sprite(anchor,["..0..",".030.","03230","02120",".040.","..0.."],[DARK,hot,WHITE,Color("77345d"),GOLD],3)
+				var blazing=[DARK,hot,Color("ffb762"),Color("582744"),GOLD,WHITE]
+				sprite(p,["...00...00...",".00320002300.","0331122211330","0311000001130",".01024442010.",".01245554210.","0012455542100",".01245554210.",".01024442010.","0311000001130","0331122211330",".00320002300.","...00...00..."],blazing,4)
+				draw_circle(p,4+charge*4,WHITE)
+				return
+			var radius=31
 			glow(p,54,tint)
 			for i in 4:
 				var a=t*(1.55 if overload else 0.62)+i*PI/2
@@ -2138,15 +2224,47 @@ func monster(m):
 		draw_line(p,p+Vector2.RIGHT.rotated(a0)*BRUTE_SWEEP_RADIUS,Color("ff9b3d"),2.0)
 		draw_line(p,p+Vector2.RIGHT.rotated(a0+BRUTE_SWEEP_HALF*2.0)*BRUTE_SWEEP_RADIUS,Color("ff9b3d"),2.0)
 		draw_arc(p,max(2.0,BRUTE_SWEEP_RADIUS*m.cd/BRUTE_SWEEP_WINDUP),a0,a0+BRUTE_SWEEP_HALF*2.0,32,Color("ffd166"),4.0)
-	var rows=[".0.....0.",".10...01.",".0111110.","012111110","003303300","010000010","010222010","0.01110.0","..00.00.."]
-	if k==1: rows=["0.......0","10..0..01","110111011","011222110",".0033300.","..01110..",".00...00."]
-	if k==2: rows=["01..0..10","021111120",".0111110.","110333011","210000012","110222011","000111000","10.000.01","..00.00.."]
 	if k==4:
 		brute_sprite(m,tint)
 		return
-	sprite(p+Vector2(0,sin(anim_time*8)*2),rows,[DARK,tint,tint.lightened(0.36),GOLD],s)
+	var t=anim_time+m.get("ai_phase",0.0)
+	var pal=[DARK,tint,tint.lightened(0.38),GOLD,tint.darkened(0.44),WHITE,Color("3c465e")]
+	var bob=Vector2(0,sin(t*8)*1.6)
+	if k==0:
+		for side in [-1,1]:
+			var step=sin(t*12)*side
+			sprite(p+Vector2(side*6,10+step*2),["040","010","000"],pal,2)
+			sprite(p+Vector2(side*11,3-step*2),["020","010",".40",".30"],pal,2)
+		sprite(p+bob,[".0.........0.",".20.......02.",".120.000.021.",".04121112140.","..012222210..",".04111111140.",".01000000010.",".04330003340.","..012444210..","..041505140..","...0400040...","....00000...."],pal,2)
+	elif k==1:
+		var charging=m.get("hover",0.0)>0
+		if charging:
+			var progress=1.0-m.hover/HOVER
+			draw_line(p,m.aim,Color(GOLD,0.22),13)
+			draw_dashed_line(p,m.aim,GOLD,1.5,6)
+			draw_arc(m.aim,8,0,TAU,16,GOLD,2)
+			draw_arc(p,16,-PI/2,-PI/2+TAU*progress,24,GOLD,2)
+		if m.get("lunge",0.0)>0:
+			draw_line(p,p-p.direction_to(m.aim)*24,Color(tint,0.55),6)
+		var center=p+Vector2(0,-3 if charging else 2*sin(t*6))
+		for side in [-1,1]:
+			var flap=-5 if charging else sin(t*20)*4
+			var tip=center+Vector2(14*side,flap-5)
+			draw_colored_polygon(PackedVector2Array([center,tip,center+Vector2(side*10,5),center+Vector2(side*6,2)]),pal[4])
+			draw_line(center,tip,pal[2],2)
+			draw_line(tip,tip+Vector2(-3*side,5),pal[1],2)
+		sprite(center,["..00000..",".0211120.","021222120","010000010",".0435340.","..01110..","..04140..","...030..."],pal,2)
+	else:
+		var gun=p+p.direction_to(pos)*15
+		for side in [-1,1]:
+			sprite(p+bob+Vector2(13*side,1),[".00.","0210","0110","0640","0300",".00."],pal,3)
+		sprite(p+bob,["0...000...0","10.01210.01","02112221120","04166666140",".060000060.",".010353010.",".011000110.",".041222140.","..0411140..","..0600060..","..00...00.."],pal,3)
+		draw_circle(gun,5,DARK)
+		draw_circle(gun,3,pal[2])
+		draw_circle(gun,1.5,GOLD)
 
 	if k==2 and m.cd<=SHOOT_WINDOW:
+		draw_dashed_line(p,p+p.direction_to(shooter_aim(m))*100,Color("ff94bf",0.6),1.5,6)
 		var charge=clamp(1.0-m.cd/SHOOT_WINDOW,0.0,1.0)
 		draw_arc(p,25+charge*5,0,TAU,28,Color("ff6bb5",0.35+0.4*charge),2.0)
 		draw_circle(p+Vector2(0,-4),2.0+2.5*charge,Color("ffe27a",0.55+0.35*charge))
@@ -2170,64 +2288,33 @@ func draw_saw(center,angle):
 	draw_circle(center,3.4,GOLD)
 	draw_circle(center,1.7,DARK)
 
-func draw_empty_back_slot(p,s,fade=1.0):
-	# Нейтральный силуэт торса со спины: слот не обещает конкретный предмет.
-	var skin=Color("40576a",fade)
-	var edge=Color("263b4c",fade)
-	var light=Color("7892a4",fade)
-	draw_circle(p+Vector2(0,-7.0*s),3.0*s,skin)
-	draw_arc(p+Vector2(0,-7.0*s),3.0*s,0,TAU,20,edge,0.62*s)
-	rect(p.x-1.8*s,p.y-4.7*s,3.6*s,2.1*s,skin)
-	var outline=PackedVector2Array([
-		p+Vector2(-2, -4)*s,p+Vector2(2,-4)*s,p+Vector2(4,-3.4)*s,p+Vector2(7.2,-2)*s,
-		p+Vector2(8,0.4)*s,p+Vector2(6.2,2.1)*s,p+Vector2(5.1,7.7)*s,
-		p+Vector2(-5.1,7.7)*s,p+Vector2(-6.2,2.1)*s,p+Vector2(-8,0.4)*s,
-		p+Vector2(-7.2,-2)*s,p+Vector2(-4,-3.4)*s
-	])
-	draw_colored_polygon(outline,skin)
-	outline.append(outline[0])
-	draw_polyline(outline,edge,0.65*s)
-	draw_line(p+Vector2(0,-3)*s,p+Vector2(0,5.8)*s,light,0.5*s)
-	for side in [-1,1]:
-		draw_arc(p+Vector2(side*4.0,0.1)*s,1.9*s,-1.15 if side<0 else 1.99,1.15 if side<0 else 4.29,12,Color(light,0.65*fade),0.38*s)
+func equipment_pixels(p,s,rows,tint,fade):
+	var palette=[DARK,Color("263951"),Color("516d89"),Color("95afc4"),Color("dfedf6"),tint,tint.darkened(0.5),Color("fff2cb")]
+	for i in palette.size(): palette[i]=Color(palette[i],fade)
+	var top=p-Vector2(rows[0].length(),rows.size())*s*0.5
+	for y in rows.size():
+		var row=rows[y]
+		for x in row.length():
+			if row[x]!=".":
+				var a=(top+Vector2(x,y)*s).round()
+				var b=(top+Vector2(x+1,y+1)*s).round()
+				draw_rect(Rect2(a,b-a),palette[int(row[x])])
 
 func draw_vest_model(p,s,fade=1.0):
-	var ink=Color(DARK,fade); var cloth=Color("ff9f5a",fade); var hi=Color("ffd7a1",fade)
-	var belt=Color("40385a",fade); var energy=Color("68f0ff",fade)
-	# Плечевые ремни и бронепластины жилета.
-	for side in [-1,1]:
-		draw_colored_polygon(PackedVector2Array([p+Vector2(side*8,-8)*s,p+Vector2(side*3,-8)*s,p+Vector2(side*4,1)*s,p+Vector2(side*10,2)*s]),ink)
-		draw_colored_polygon(PackedVector2Array([p+Vector2(side*7,-7)*s,p+Vector2(side*4,-7)*s,p+Vector2(side*5,-1)*s,p+Vector2(side*9,0)*s]),cloth)
-	draw_colored_polygon(PackedVector2Array([p+Vector2(-8,-6)*s,p+Vector2(8,-6)*s,p+Vector2(10,3)*s,p+Vector2(7,8)*s,p+Vector2(-7,8)*s,p+Vector2(-10,3)*s]),ink)
-	draw_colored_polygon(PackedVector2Array([p+Vector2(-7,-5)*s,p+Vector2(7,-5)*s,p+Vector2(8.5,3)*s,p+Vector2(6,7)*s,p+Vector2(-6,7)*s,p+Vector2(-8.5,3)*s]),cloth)
-	draw_colored_polygon(PackedVector2Array([p+Vector2(-3,-5)*s,p+Vector2(3,-5)*s,p+Vector2(0,-1)*s]),ink)
-	for side in [-1,1]:
-		rect(p.x+side*6.1*s-1.2*s,p.y-3.0*s,2.4*s,7*s,hi)
-	rect(p.x-7*s,p.y+5*s,14*s,2*s,belt)
-	rect(p.x-1.5*s,p.y-2.5*s,3*s,3*s,energy)
-	draw_circle(p+Vector2(0,0.1*s),2.8*s,Color(energy,0.25*fade))
-	draw_arc(p+Vector2(0,0.1*s),2.1*s,0,TAU,16,energy,0.8*s)
-	draw_circle(p+Vector2(0,0.1*s),1.0*s,WHITE)
+	equipment_pixels(p,s,[
+		"..0000....0000..",".034430..034430.",".03223000032230.",
+		"0321123333211230","0226500000561220","0125503330552110",
+		".01230575032110.",".03210555012320.",".02221060122220.",
+		".01233200233210.",".06612222221660.",".05560033006550.",
+		".01661233216610.","..000000000000.."],Color("ffb04e"),fade)
 
 func draw_drone_model(p,s,aim=Vector2.RIGHT,fade=1.0):
-	var ink=Color(DARK,fade); var steel=Color("7f9bb5",fade); var glowc=Color("66e5e0",fade); var white=Color(WHITE,fade)
-	var dir=aim.normalized() if aim.length_squared()>0.01 else Vector2.RIGHT
-	var side=Vector2(-dir.y,dir.x)
-	for sgn in [-1,1]:
-		var rotor=p+side*sgn*10.2*s-dir*1.0*s
-		draw_circle(rotor,4.3*s,ink)
-		draw_circle(rotor,3.2*s,Color("315b70",fade))
-		draw_arc(rotor,3.0*s,0,TAU,16,glowc,1.0*s)
-		draw_line(rotor-side*4*s,rotor+side*4*s,Color(glowc,0.55*fade),0.9*s)
-		draw_line(p+side*sgn*4.5*s-dir*1.4*s,rotor,Color(steel,fade),2.0*s)
-	draw_colored_polygon(PackedVector2Array([p+dir*9*s,p+dir*2*s+side*5*s,p-dir*5*s+side*4*s,p-dir*7*s,p-dir*5*s-side*4*s,p+dir*2*s-side*5*s]),ink)
-	draw_colored_polygon(PackedVector2Array([p+dir*7*s,p+dir*1.5*s+side*3.8*s,p-dir*4*s+side*3*s,p-dir*5.5*s,p-dir*4*s-side*3*s,p+dir*1.5*s-side*3.8*s]),steel)
-	draw_circle(p+dir*1.0*s,3.4*s,ink)
-	draw_circle(p+dir*1.0*s,2.6*s,Color("284f6b",fade))
-	draw_circle(p+dir*2.7*s,1.45*s,glowc)
-	draw_circle(p+dir*3.1*s,0.65*s,white)
-	draw_line(p-dir*5.0*s,p-dir*8.0*s,ink,2.2*s)
-	draw_circle(p-dir*8.3*s,1.25*s,Color("ffbe51",fade))
+	equipment_pixels(p,s,[
+		".....00000000.....","....0344444430....","000032233332230000",
+		"034301000000103430","032101255552101230","055601577775106550",
+		"016601255552106610","002003100001300200",".01..02233220..10.",
+		".05...000000...50."],CYAN,fade)
+	draw_circle(p+aim*1.6*s,1.3*s,Color(WHITE,fade))
 
 func draw_core_model(p,s,fade=1.0):
 	var gold=Color("ffe066",fade); var cyan=Color("7de8ff",fade); var ink=Color(DARK,fade)
@@ -2243,58 +2330,39 @@ func draw_core_model(p,s,fade=1.0):
 		draw_line(p+d*8.5*s,p+d*11*s,gold,1.0*s)
 
 func draw_backpack_model(p,s,aim=Vector2.RIGHT,fade=1.0):
-	var ink=Color(DARK,fade)
-	var shell=Color("49358f",fade)
-	var violet=Color("9c83ef",fade)
-	var hi=Color("d9c8ff",fade)
-	var steel=Color("9fb6c9",fade)
-	# Лямки и объёмный корпус.
-	rect(p.x-8*s,p.y-5*s,3*s,11*s,ink)
-	rect(p.x+5*s,p.y-5*s,3*s,11*s,ink)
-	rect(p.x-7*s,p.y-6*s,14*s,15*s,ink)
-	rect(p.x-6*s,p.y-5*s,12*s,13*s,shell)
-	rect(p.x-6*s,p.y-5*s,12*s,2*s,violet)
-	rect(p.x-6*s,p.y+5*s,12*s,3*s,Color("35265f",fade))
-	rect(p.x-4*s,p.y+7*s,8*s,2*s,ink)
-	rect(p.x-3*s,p.y-1*s,6*s,5*s,ink)
-	rect(p.x-2*s,p.y,4*s,3*s,violet)
-	rect(p.x-1*s,p.y+0.5*s,2*s,1.4*s,hi)
-	for i in 3:
-		rect(p.x+(-4+i*2)*s,p.y+3*s,1.5*s,1.3*s,Color(GOLD,fade))
-	# Верхняя ручка и вращающийся мини-пулемёт.
-	rect(p.x-3*s,p.y-8*s,6*s,2*s,ink)
-	draw_arc(p,3.2*s,PI,TAU,12,ink,1.4*s)
-	var origin=p+Vector2(0,-4.5*s)
-	var dir=aim.normalized()
-	if dir==Vector2.ZERO: dir=Vector2.RIGHT
-	var tip=origin+dir*12*s
-	draw_line(origin,tip,ink,3.6*s)
-	draw_line(origin,tip,steel,2.1*s)
-	draw_line(origin+dir*2*s,tip-dir*1.5*s,Color("d7e3ee",fade),0.7*s)
-	draw_circle(origin,2.8*s,ink)
-	draw_circle(origin,1.9*s,Color("506d8f",fade))
-	draw_circle(origin,0.8*s,hi)
-	draw_line(origin-dir*2.8*s,origin-dir*1.2*s,ink,3.2*s)
-	draw_line(origin-dir*2.8*s,origin-dir*1.2*s,Color(GOLD,fade),1.8*s)
+	var hub=p+Vector2(0,-5)*s
+	var axis=aim.normalized()
+	var tip=hub+axis*(12.0-1.6*backpack_kick/0.065)*s
+	draw_line(hub,tip,Color(DARK,fade),6*s)
+	for j in [-1,1]:
+		var shift=axis.orthogonal()*j*1.35*s
+		draw_line(hub+shift,tip+shift,Color("91a8c0",fade),1.25*s)
+	for offset in [1,5]:
+		var a=tip-axis*offset*s
+		draw_line(a-axis*1.6*s,a,Color("33485e",fade),6*s)
+	draw_line(tip-axis*s,tip,Color("ffcd69",fade),4*s)
+	equipment_pixels(p,s,[
+		"....000000....","...03444430...","..0322112230..",
+		".002105501200.","03221066012230","02130000003120",
+		"06510233301560","06510122201560","06510155501560",
+		"06510122201560","02130233303120","01021100112010",
+		".001666666100.","...00000000..."],RARITY_EPIC,fade)
 
 func draw_boss_chest(chest):
-	var p=chest["p"]
-	var w=chest["wave"]
-	var color=Color("c77dff") if w==10 else (Color("ffbe51") if w!=15 else Color("66e5e0"))
-	var pulse=(sin(anim_time*4+p.x)+1.0)*0.5
-	glow(p,48+5*pulse,color)
-	draw_circle(p+Vector2(0,15),24,Color(0,0,0,0.35))
-	rect(p.x-24,p.y-18,48,38,DARK)
-	rect(p.x-21,p.y-15,42,32,Color("332b58") if w!=15 else Color("1c4352"))
-	rect(p.x-21,p.y-15,42,12,Color("51438a") if w!=15 else Color("2c6372"))
-	rect(p.x-21,p.y+1,42,3,color)
-	rect(p.x-21,p.y-6,42,2,Color(color,0.65))
-	for i in 4:
-		rect(p.x-19+i*10,p.y-13,4,8,Color(color,0.42+0.25*pulse))
-	rect(p.x-6,p.y-2,12,12,DARK)
-	draw_colored_polygon(PackedVector2Array([p+Vector2(0,-1),p+Vector2(5,3),p+Vector2(0,8),p+Vector2(-5,3)]),color)
-	draw_circle(p+Vector2(0,3),2,WHITE)
-	label(p.x,p.y-27,"ТРОФЕЙ БОССА",11,color,0.5)
+	var p=chest.p.round()
+	var c=BOSS_REWARD_INFO[BOSS_REWARD_TABLES[chest.wave][2]].color
+	var pulse=(sin(anim_time*4+p.x)+1)*0.5
+	glow(p,51+pulse*5,c)
+	rect(p.x-28,p.y+14,56,8,Color(0,0,0,0.42))
+	equipment_pixels(p,3,[
+		"....0000000000000....","...034444444444430...","..03266666666666230..",
+		".0320533333333350230.","032105012222210501230","021005000000000500120",
+		"015552210555012255510","010001105575501100010","032210210555012012230",
+		"022310021050120013220","012610022101220016210","016510002222200015610",
+		".0552033333333302550.",".0112222222222222110.","..00000.......00000.."],c,1.0)
+	var crest=p+Vector2(0,-34+sin(anim_time*3)*2)
+	equipment_pixels(crest,2,["0...0...0","50.050.05","650575056","655555556",".6666666.",".5555555."],c,1.0)
+	label(p.x,p.y-47,"ТРОФЕЙ  •  %02d"%chest.wave,11,c,0.5)
 
 func arena_world():
 	for b in boxes:
@@ -2342,16 +2410,16 @@ func arena_world():
 			var blade=pos+Vector2.RIGHT.rotated(saw_angle+i*TAU/(1+bonus("blade")))*60
 			draw_saw(blade,saw_angle*2.4)
 	if vest_owned and vest_time>0.0:
-		var dome_alpha=clampf(vest_time/0.35,0.0,1.0)*clampf((VEST_DURATION-vest_time)/0.12+0.35,0.0,1.0)
-		var dome_r=VEST_PUSH_RADIUS+sin(anim_time*8.0)*2.5
-		draw_circle(pos,dome_r,Color("ffbe51",0.055*dome_alpha))
-		draw_circle(pos,dome_r*0.90,Color("66e5e0",0.035*dome_alpha))
-		draw_arc(pos,dome_r,0,TAU,72,Color("ffd166",0.78*dome_alpha),3.2)
-		draw_arc(pos,dome_r-5.5,0,TAU,72,Color("66e5e0",0.38*dome_alpha),1.4)
-		for k in 6:
-			var a=clock*0.55+k*TAU/6.0
-			draw_line(pos+Vector2.RIGHT.rotated(a)*(dome_r*0.30),pos+Vector2.RIGHT.rotated(a)*dome_r,Color("7de8ff",0.20*dome_alpha),1.8)
-			draw_circle(pos+Vector2.RIGHT.rotated(a)*dome_r,3.8,Color("ffe7a3",0.65*dome_alpha))
+		var age=VEST_DURATION-vest_time
+		var alpha=minf(1,vest_time/0.24)
+		var radius=29+sin(anim_time*6)*0.8
+		draw_circle(pos,radius,Color("6de8ff",0.11*alpha))
+		draw_arc(pos,radius,0,TAU,60,Color("84edff",0.76*alpha),1.6)
+		draw_arc(pos,radius-3,3.55,4.7,16,Color("efffff",0.75*alpha),2)
+		if age<0.34:
+			var progress=age/0.34
+			draw_arc(vest_origin,lerpf(18,VEST_PUSH_RADIUS,progress),0,TAU,80,Color(GOLD,1-progress),4)
+			draw_arc(vest_origin,lerpf(12,VEST_PUSH_RADIUS-8,progress),0,TAU,80,Color(WHITE,0.65*(1-progress)),2)
 	for m in mobs: monster(m)
 	for beam in beams:
 		var fade=clamp(beam.t/beam.max,0.0,1.0)
@@ -2425,6 +2493,12 @@ func arena_world():
 			draw_line(burst.p,burst.p+Vector2.RIGHT.rotated(a0)*rr,Color("ffd166",0.55*fade),3.0)
 			draw_line(burst.p,burst.p+Vector2.RIGHT.rotated(a1)*rr,Color("ffd166",0.55*fade),3.0)
 			continue
+		if burst.has("surge"):
+			var radius=surge_radius(burst)
+			draw_arc(burst.p,radius,0,TAU,96,Color("fa3087",0.46),30)
+			draw_arc(burst.p,radius+12,0,TAU,96,Color("ff98c2"),4)
+			draw_arc(burst.p,radius-9,0,TAU,96,GOLD,2)
+			continue
 		if burst.has("zone"):
 			if burst.cross: draw_rect(burst.zone,Color(GOLD,fade*0.6))
 			else: draw_circle(burst.p,burst.r,Color(RARITY_EPIC,fade*0.6))
@@ -2448,9 +2522,10 @@ func arena_world():
 	var ang=aim.angle()-aim.x*0.09*recoil
 	var behind=aim.y< -0.40
 	if behind: draw_held_weapon(grip,ang,held_id)
-	if back_item==BACKPACK_ID and upper_facing.y>=0: draw_backpack_model(body+Vector2(-upper_facing.x*6,8),2.3,backpack_aim)
+	if back_item==BACKPACK_ID and upper_facing.y>=0: draw_backpack_model(body+Vector2(-14 if upper_facing.x>=0 else 14,-2),1.23,backpack_aim)
 	worker(body,3)
-	if back_item==BACKPACK_ID and upper_facing.y<0: draw_backpack_model(body+Vector2(0,8),2.3,backpack_aim)
+	if vest_owned and upper_facing.y>=0: draw_vest_model(body+Vector2(upper_facing.x*3,5),1.0)
+	if back_item==BACKPACK_ID and upper_facing.y<0: draw_backpack_model(body+Vector2(0,4),1.22,backpack_aim)
 	if not behind: draw_held_weapon(grip,ang,held_id)
 	if drone_owned:
 		var dp=drone_position()
@@ -2541,8 +2616,8 @@ func draw_loot_notice():
 	elif loot_current["type"]=="unique":
 		var c=Vector2(ix+30,iy+23)
 		var uid=loot_current.get("id","")
-		if uid==VEST_ID: draw_vest_model(c+Vector2(0,1),1.42,fade)
-		elif uid==DRONE_ID: draw_drone_model(c,1.0,Vector2.RIGHT,fade)
+		if uid==VEST_ID: draw_vest_model(c+Vector2(0,1),2.2,fade)
+		elif uid==DRONE_ID: draw_drone_model(c,1.9,Vector2.RIGHT,fade)
 		elif uid==CORE_ID: draw_core_model(c,1.05,fade)
 		else:
 			draw_circle(c,17,Color(DARK,fade))
@@ -2606,7 +2681,14 @@ func draw_item_icon(i,p,dim,fade=1.0,size_px=44.0):
 	draw_texture_rect(icons[i],Rect2(origin+Vector2(0,2),size),false,Color(0,0,0,opacity*0.4))
 	draw_texture_rect(icons[i],Rect2(origin,size),false,Color(tint,opacity))
 
+var weapon_art=preload("res://weapon_art.gd").new()
+
 func draw_weapon_icon(id,p,fade=1.0,px=3):
+	if id<3:
+		var mask=workshop.visual_mask(id) if mode=="workshop" else workshop.active[id]
+		var dim=Vector2(60,30)*(5.0 if px==12 else 0.94)
+		draw_texture_rect(weapon_art.texture(id,mask),Rect2(p-dim*0.5,dim),false,Color(1,1,1,fade))
+		return
 	var rows=WEAPON_ROWS[id]
 	var pal=WEAPON_PALETTES[id]
 	var x0=round(p.x-rows[0].length()*px/2.0)
@@ -2617,7 +2699,6 @@ func draw_weapon_icon(id,p,fade=1.0,px=3):
 			if row[xx]!=".":
 				var c=pal[int(row[xx])]
 				rect(x0+xx*px,y0+yy*px,px,px,Color(c,fade))
-	var mask=workshop.visual_mask(id)
 	# Модули рельсотрона видны как отдельные навесные устройства.
 	if id==3 and rail_level>0:
 		if gear[7]>0:
@@ -2629,34 +2710,15 @@ func draw_weapon_icon(id,p,fade=1.0,px=3):
 				rect(x0+(8+k*2.4)*px,y0+7.3*px,px*1.35,px*1.7,Color(DARK,fade))
 				rect(x0+(8.25+k*2.4)*px,y0+7.55*px,px*0.9,px*1.1,Color("66e5e0",fade))
 				rect(x0+(8.5+k*2.4)*px,y0+7.8*px,px*0.35,px*0.45,Color(WHITE,fade))
-	if id<3:
-		if mask & 1:
-			var mx=x0+[1.5,8.8,7.4][id]*px
-			var my=y0+[8.2,7.0,8.3][id]*px
-			rect(mx,my,4.8*px,3.0*px,Color(DARK,fade))
-			rect(mx+0.6*px,my+0.4*px,3.6*px,1.5*px,Color("50799a",fade))
-			rect(mx+0.3*px,my+1.6*px,3.8*px,0.7*px,Color(CYAN,fade))
-			for k in 2: rect(mx+(0.9+k*1.7)*px,my+0.7*px,0.65*px,0.7*px,Color("c6fbf7",fade))
-		if mask & 2:
-			# Облегчённая деталь: цветной кожух на цевье/прикладе.
-			var positions=[[4.0,6.2,3.4,1.2],[15.0,4.8,2.4,2.0],[16.0,3.7,2.0,2.5]]
-			var g=positions[id]
-			for k in 3:
-				rect(x0+(g[0]+k*1.05)*px,y0+(g[1]+k*0.45)*px,g[2]*px,g[3]*px,Color(workshop.COLORS[1],fade))
-			rect(x0+4.0*px,y0+6.0*px,1.1*px,0.55*px,Color("e9ffd9",fade))
-		for part in range(2,5):
-			if mask & (1<<part):
-				var col=Color(workshop.COLORS[part],fade)
-				var ax=x0+[12.5,13.0,13.0][id]*px
-				var ay=y0+[1.0,0.6,3.2][id]*px
-				# Три типа патронов различаются цветом и рисунком.
-				rect(ax,ay,3.8*px,1.8*px,Color(DARK,fade))
-				rect(ax+0.3*px,ay+0.3*px,3.2*px,1.2*px,col)
-				for k in 3: rect(ax+(0.6+k)*px,ay+0.55*px,0.45*px,0.65*px,Color(WHITE,0.9*fade if part==3 else 0.55*fade))
-				if part==2: for k in 2: rect(ax+(1.1+k*1.5)*px,ay+0.2*px,0.45*px,1.4*px,Color("fff1b8",fade))
-				if part==4: rect(ax-0.4*px,ay+0.75*px,4.6*px,0.32*px,Color("dcffe6",fade))
 
 func draw_held_weapon(p,ang,id):
+	if id<3:
+		var scale_px=0.61 if id==0 else 0.57
+		draw_set_transform((p-cam)*ZOOM,ang,Vector2(1,shoulder)*scale_px*ZOOM)
+		draw_texture(weapon_art.texture(id,workshop.active[id]),-weapon_art.GRIPS[id])
+		rect(-1.5,0,4,3,Color("7792ac"))
+		draw_set_transform(-cam*ZOOM,0.0,Vector2.ONE*ZOOM)
+		return
 	var rows=HAND_ART[id]
 	var pal=WEAPON_PALETTES[id]
 	var pivot=HAND_GRIP[id]
@@ -2667,7 +2729,6 @@ func draw_held_weapon(p,ang,id):
 		for xx in row.length():
 			if row[xx]!=".":
 				draw_rect(Rect2(xx-pivot.x,yy-pivot.y,1.0,1.0),pal[int(row[xx])])
-	var mask=workshop.visual_mask(id)
 	if id==3 and rail_level>0:
 		if gear[7]>0:
 			rect(4.5,-3.6,3.0,0.75,DARK)
@@ -2678,27 +2739,6 @@ func draw_held_weapon(p,ang,id):
 				rect(1.8+k*1.8,-1.1,1.15,1.75,DARK)
 				rect(2+k*1.8,-0.9,0.75,1.35,Color("66e5e0"))
 				rect(2.2+k*1.8,-0.65,0.3,0.5,WHITE)
-	if id<3:
-		if mask & 1:
-			var mp=[Vector2(-1.4,1.0),Vector2(1.9,0.4),Vector2(2.2,0.8)][id]
-			rect(mp.x,mp.y,3.4,1.35,DARK)
-			rect(mp.x+0.35,mp.y+0.2,2.7,0.55,Color("50799a"))
-			rect(mp.x+0.15,mp.y+0.85,3.0,0.35,CYAN)
-			for k in 2: rect(mp.x+0.7+k*1.2,mp.y+0.32,0.5,0.3,Color("c6fbf7"))
-		if mask & 2:
-			var hp=[Vector2(-2.3,-0.8),Vector2(3.0,-1.45),Vector2(3.3,-1.7)][id]
-			for k in 3: rect(hp.x+k*0.65,hp.y+k*0.28,1.45,0.7,Color(workshop.COLORS[1]))
-			rect(hp.x+0.20,hp.y+0.10,0.75,0.28,Color("e9ffd9"))
-		for part in range(2,5):
-			if mask & (1<<part):
-				var col=workshop.COLORS[part]
-				var ax=rows[0].length()-pivot.x-[5.6,5.2,5.1][id]
-				var ay=[-2.9,-3.1,-1.7][id]
-				rect(ax,ay,2.8,1.2,DARK)
-				rect(ax+0.22,ay+0.2,2.35,0.8,Color(col))
-				for k in 3: rect(ax+0.43+k*0.72,ay+0.37,0.32,0.42,Color(WHITE,0.9 if part==3 else 0.55))
-				if part==2: rect(ax+0.85,ay+0.08,0.3,1.05,Color("fff1b8"))
-				if part==4: rect(ax-0.2,ay+0.5,3.1,0.22,Color("dcffe6"))
 	draw_rect(Rect2(-1,0,2,1.6),Color("71849a"))
 	draw_set_transform(-cam*ZOOM,0.0,Vector2.ONE*ZOOM)
 
@@ -2722,38 +2762,40 @@ func weapon_slots():
 		if id==3 and rail_pop>0: glow(box.get_center(),50,color)
 		draw_weapon_icon(id,box.get_center()-Vector2(0,6))
 		weapon_badge(box,ranks[id],color)
-	var back=SLOT_BACK
-	var bc=Color("c77dff") if back_item==BACKPACK_ID else (Color("66e5e0") if back_item!="" else Color("5d7183"))
-	draw_rect(back,Color("131428"))
-	draw_rect(back,bc,false,2)
-	label(back.get_center().x,back.position.y+11,"СПИНА",10,bc,0.5)
-	if back_item==BACKPACK_ID:
-		draw_backpack_model(back.get_center()+Vector2(0,4),1.65,backpack_aim,1.0)
-	elif back_item!="":
-		# Точка подключения для будущих предметов спины: слот уже хранит их ID.
-		var c=back.get_center()+Vector2(0,4)
-		draw_colored_polygon(PackedVector2Array([c+Vector2(0,-13),c+Vector2(11,0),c+Vector2(0,13),c+Vector2(-11,0)]),Color(bc,0.35))
-		draw_polyline(PackedVector2Array([c+Vector2(0,-13),c+Vector2(11,0),c+Vector2(0,13),c+Vector2(-11,0),c+Vector2(0,-13)]),bc,1.5)
-	else:
-		draw_empty_back_slot(back.get_center()+Vector2(0,5),1.55)
-	if vest_owned:
-		var vr=SLOT_VEST
-		var vc=Color("ffad5c") if vest_time<=0.0 else Color("ffd27a")
-		draw_rect(vr,Color("1b1c2a")); draw_rect(vr,vc,false,2)
-		if vest_time>0.0: glow(vr.get_center(),44,vc)
-		label(vr.get_center().x,vr.position.y+11,"ЖИЛЕТ",9,vc,0.5)
-		draw_vest_model(vr.get_center()+Vector2(0,7),1.45,1.0)
-	if drone_owned:
-		var dr=SLOT_DRONE
-		var dc=Color("66e5e0")
-		draw_rect(dr,Color("102331")); draw_rect(dr,dc,false,2)
-		if drone_flash>0.0: glow(dr.get_center(),44,Color("7de8ff"))
-		label(dr.get_center().x,dr.position.y+11,"ДРОН",9,dc,0.5)
-		draw_drone_model(dr.get_center()+Vector2(0,8),1.2,Vector2.RIGHT,1.0)
+	draw_equipment_slots(Vector2(550,432))
+
+func draw_equipment_slots(origin,small=false):
+	var ids=[CORE_ID,DRONE_ID,VEST_ID,BACKPACK_ID]
+	var have=[core_unlocked,drone_owned,vest_owned,back_item==BACKPACK_ID]
+	var names=["ЯДРО","ПОМОЩНИК","КОРПУС","СПИНА"]
+	for i in 4:
+		var r=[SLOT_CORE,SLOT_DRONE,SLOT_VEST,SLOT_BACK][i]
+		if small: r=Rect2(origin+Vector2(i*67,0),Vector2(63,54))
+		var c=BOSS_REWARD_INFO[ids[i]].color if have[i] else Color("7690a1")
+		var center=r.get_center()+Vector2(0,6)
+		draw_rect(r,Color("102131"))
+		draw_rect(r,c,false,1.5)
+		label(center.x,r.position.y+12,names[i],9 if i==1 else 10,c,0.5)
+		if have[i]:
+			match i:
+				0: draw_core_model(center,1.5)
+				1: draw_drone_model(center,2.1)
+				2: draw_vest_model(center,2.25)
+				3: draw_backpack_model(center-Vector2(4,0),2.1)
+		else:
+			var glyph=[
+				["...1...","..1.1..",".1...1.","1..1..1",".1...1.","..1.1..","...1..."],
+				["..111..","11...11","1.111.1","1.....1",".1...1.","..111.."],
+				[".1...1.","1.111.1","1.....1",".1.1.1.",".1...1.",".11111."],
+				["..111..",".1...1.","1.111.1","1.....1","1.111.1","1.....1",".11111."]][i]
+			sprite(center,glyph,[DARK,Color("456275")],3)
+		if i==2 and vest_owned:
+			var ratio=vest_time/VEST_DURATION if vest_time>0 else 1.0-vest_cd/VEST_COOLDOWN
+			rect(r.position.x+2,r.end.y-4,(r.size.x-4)*ratio,2,CYAN if vest_time>0 else c)
 
 func gun_stats(id,rank):
 	var interval=weapon_interval(id,attack_pace())
-	return "%.1f урона   /   %.2f с   /   %d пикс."%[weapon_damage(id,rank),interval,[280,205,310,440,335][id]]
+	return "%.1f урона   /   %.2f с   /   %s пикс."%[weapon_damage(id,rank),interval,num(attack_range(id),1)]
 
 func weapon_offer():
 	var id=pending_weapon
@@ -2903,9 +2945,7 @@ func inventory():
 	label(px+pw-28,py+30,"W/S — выбрать   •   T / ESC — закрыть",13,GREY,1)
 	var found=owned_items()
 	label(px+pw-28,py+63,"ПРЕДМЕТЫ   %d / %d"%[found,LOOT.size()],16,CYAN,1)
-	if back_item!="":
-		draw_backpack_model(Vector2(px+360,py+31),0.82,backpack_aim,1.0)
-		label(px+380,py+36,"СПИНА: рюкзак с мини-пулемётом",12,RARITY_EPIC,0)
+	draw_equipment_slots(Vector2(px+252,py+11),true)
 	rect(px+24,py+78,pw-48,1,Color("214052"))
 	inventory_cursor=clampi(inventory_cursor,0,LOOT.size()-1)
 	var lx=px+22
@@ -3144,7 +3184,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.8.2",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.8.3",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)
@@ -3153,10 +3193,12 @@ func menu():
 	var ready=hero_unlocked(hero)
 	rect(58,434,395,44,GOLD if ready else GREY)
 	label(255,464,"НАЧАТЬ СМЕНУ     [ ENTER ]" if ready else "ПЕРСОНАЖ ЗАКРЫТ",20,DARK,0.5)
-	pause_button(workshop.BUTTON,"МАСТЕРСКАЯ   •   %d/15"%(workshop.count_parts(0)+workshop.count_parts(1)+workshop.count_parts(2)),CYAN)
+	pause_button(workshop.BUTTON,"МАСТЕРСКАЯ   •   %d/17"%(workshop.count_parts(0)+workshop.count_parts(1)+workshop.count_parts(2)),CYAN)
 	label(59,501,"WASD Ходьба   E Ящик   T Инвентарь   M Звук "+("−" if mute else "+"),15,GREY)
 	label(59,524,"Убийств   %d     /     Плазма 8%%   •   Рельсотрон 3%%"%record,15,CYAN)
-	if core_unlocked: label(922,524,"ОСКОЛОК ЯДРА   •   ОТКРЫТ",13,GOLD,1)
+	if core_unlocked:
+		draw_core_model(Vector2(780,344+sin(clock*2)*4),2.1)
+		label(922,531,"ОСКОЛОК ЯДРА   •   ОТКРЫТ",12,GOLD,1)
 
 func result_button(r,text,tint,filled=false):
 	var hover=r.has_point(get_local_mouse_position())
