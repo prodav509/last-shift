@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="main" x1="20%" y1="0%" x2="70%" y2="100%"><stop offset="0%" stop-color="#fff3aa"/><stop offset="33%" stop-color="#ffab2e"/><stop offset="67%" stop-color="#f15b17"/><stop offset="100%" stop-color="#913121"/></linearGradient>
+<linearGradient id="steel" x1="20%" y1="0%" x2="70%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="33%" stop-color="#cde5fa"/><stop offset="67%" stop-color="#7695b3"/><stop offset="100%" stop-color="#476887"/></linearGradient>
+<linearGradient id="gun" x1="20%" y1="0%" x2="70%" y2="100%"><stop offset="0%" stop-color="#6d8aaa"/><stop offset="50%" stop-color="#314965"/><stop offset="100%" stop-color="#152337"/></linearGradient>
+</defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+<g transform="rotate(12 32 32)">
+<path d="M26 4h12v10h-12zM26 52h12v8h-12z" fill="url(#steel)" stroke="#07152a" stroke-width="2"/>
+<rect x="17" y="12" width="30" height="41" rx="6" fill="url(#gun)" stroke="#07152a" stroke-width="3"/>
+<path d="M12 10h40v8H12zM12 47h40v8H12z" fill="url(#steel)" stroke="#07152a" stroke-width="2.5"/>
+<path d="M17 24l30 -4" stroke="#07152a" stroke-width="10"/><path d="M17 24l30 -4" stroke="url(#main)" stroke-width="7"/><path d="M18 22l18 -2" stroke="#ffeb91" stroke-width="2"/>
+<path d="M17 31l30 -4" stroke="#07152a" stroke-width="10"/><path d="M17 31l30 -4" stroke="url(#main)" stroke-width="7"/><path d="M18 29l18 -2" stroke="#ffeb91" stroke-width="2"/>
+<path d="M17 38l30 -4" stroke="#07152a" stroke-width="10"/><path d="M17 38l30 -4" stroke="url(#main)" stroke-width="7"/><path d="M18 36l18 -2" stroke="#ffeb91" stroke-width="2"/>
+<path d="M17 45l30 -4" stroke="#07152a" stroke-width="10"/><path d="M17 45l30 -4" stroke="url(#main)" stroke-width="7"/><path d="M18 43l18 -2" stroke="#ffeb91" stroke-width="2"/>
+<path d="M37 18 23 35h8l-3 12 15-18h-9Z" fill="#fff5a8" stroke="#9e3b13" stroke-width="1.7"/></g>
+</g>
+</svg>

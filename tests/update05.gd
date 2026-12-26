@@ -13,6 +13,10 @@ func check():
 	var g=load("res://warehouse.tscn").instantiate()
 	root.add_child(g)
 	g.test_mode=true
+	assert(g.icons.size()==g.LOOT.size())
+	for texture in g.icons+[g.cargo_art]:
+		assert(texture!=null and texture.get_size()==Vector2(128,128))
+		assert(texture.get_image().get_used_rect().has_area())
 	g.set_process(false)
 	g.record=180
 	g.boss10=true

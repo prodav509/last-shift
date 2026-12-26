@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="main" x1="20%" y1="0%" x2="70%" y2="100%"><stop offset="0%" stop-color="#ffc2fd"/><stop offset="33%" stop-color="#ff4384"/><stop offset="67%" stop-color="#cb1761"/><stop offset="100%" stop-color="#6a1947"/></linearGradient>
+<linearGradient id="steel" x1="20%" y1="0%" x2="70%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="33%" stop-color="#cde5fa"/><stop offset="67%" stop-color="#7695b3"/><stop offset="100%" stop-color="#476887"/></linearGradient>
+<linearGradient id="gun" x1="20%" y1="0%" x2="70%" y2="100%"><stop offset="0%" stop-color="#6d8aaa"/><stop offset="50%" stop-color="#314965"/><stop offset="100%" stop-color="#152337"/></linearGradient>
+</defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+<g transform="rotate(-35 32 32)">
+<path d="M6 22h26l7 6v10l-8 6H6l-4-6V27Z" fill="url(#gun)" stroke="#07152a" stroke-width="3"/>
+<path d="M5 26h25v4H5Z" fill="url(#steel)"/>
+<path d="M10 20h6v25h-6zM26 20h6v25h-6z" fill="url(#steel)" stroke="#07152a" stroke-width="2"/>
+<path d="M17 29h8v6h-8Z" fill="#fe4277"/>
+<path d="M33 24h7l4 4v10l-4 4h-7Z" fill="url(#main)" stroke="#07152a" stroke-width="2"/>
+<path d="M40 33h26" stroke="#f81e67" stroke-width="10" opacity=".45"/><path d="M40 33h26" stroke="#ff5389" stroke-width="6"/><path d="M40 33h26" stroke="white" stroke-width="2.5"/>
+<path d="m44 19 2 11 7 3-7 2-2 12-2-12-5-2 5-3Z" fill="#fff2fe"/></g>
+</g>
+</svg>

@@ -279,7 +279,23 @@ func roll_bonus(item):
 func crit(key):
 	return 2 if bonus(key)>0 and randf()<0.05*bonus(key) else 1
 
+const ITEM_ART = ["magnet","crystal","coil","clock","saw","medkit","turbine","laser","impulse"]
+var icons=[]
+var cargo_art: Texture2D
+
+func art_texture(key):
+	var path="res://art/"+key+".svg"
+	if not FileAccess.file_exists(path):
+		return load(path)
+	# В исходниках SVG доступен и без кэша импорта. В сборке используется текстура Godot.
+	var img=Image.new()
+	var result=img.load_svg_from_string(FileAccess.get_file_as_string(path))
+	assert(result==OK, "Ошибка загрузки SVG")
+	return ImageTexture.create_from_image(img)
+
 func _ready():
+	for key in ITEM_ART: icons.append(art_texture(key))
+	cargo_art=art_texture("cargo")
 	profile.load(save_path)
 	record = profile.get_value("stats","kills",0)
 	boss10 = bool(profile.get_value("stats","boss10",false))
@@ -1270,13 +1286,24 @@ func worker(p,s):
 		rows=RIGHT_ROWS if look.x>0 else RIGHT_ROWS.map(func(row): return row.reverse())
 	# Бёдра остаются под поясом даже в крайних положениях шага.
 	for side in [-1,1]:
-		var hip=(torso+Vector2(side*1.65,2.7)*s).round()
+		var hip=(torso+Vector2(side*(1.9 if mode=="menu" else 1.65),2.7)*s).round()
 		var swing=side*step
 		var boot=(hip+Vector2(look.x*swing*1.4,2.55+swing*0.62)*s).round()
+		if mode=="menu": boot.y=round(p.y+5.25*s)
 		var knee=hip.lerp(boot,0.5).round()
 		for joint in [hip,knee,boot]:
 			rect(joint.x-s*1.5,joint.y-s,3*s,2*s,pal[0])
 		rect(knee.x-s*0.5,knee.y-s,s,1.5*s,pal[3])
+		if mode=="menu":
+			# Раздельные голенища, защитный носок и контрастный кант подошвы.
+			var x=round(boot.x-s*1.5)
+			var y=round(boot.y-s)
+			rect(x+6,y-8,20,13,Color("3e536c"))
+			rect(x+6,y-4,20,4,pal[1])
+			rect(x+3,y+3,27,13,Color("34465e"))
+			rect(x+3,y+3,27,4,Color("768fa6"))
+			rect(x+4,y+7,6,5,Color("4e6781"))
+			rect(x+2,y+16,29,3,Color("94afbb"))
 	sprite(torso-Vector2(0,s),rows,pal,s)
 	if hero==0:
 		rect(torso.x+(2*look.x-0.5)*s,torso.y-5*s,s,s,WHITE)
@@ -1482,10 +1509,16 @@ func monster(m):
 
 func arena_world():
 	for b in boxes:
-		glow(b,38,GOLD)
-		sprite(b,["00000000000","01222222210","02111111120","02133333120","00004440000","02114441120","02133333120","01222222210","00000000000"],[DARK,Color("845833"),GOLD,Color("4b3931"),WHITE],4)
-		rect(b.x-34,b.y+18,68,18,DARK)
-		label(b.x,b.y+32,"%s М"%money(price()),13,GOLD,0.5)
+		var close=pos.distance_to(b)<49
+		var pulse=(sin(anim_time*3+b.x)+1)*0.5
+		glow(b,46+4*pulse,CYAN if close else GOLD)
+		draw_rect(Rect2(b+Vector2(-28,17),Vector2(56,10)),Color(0,0,0,0.42))
+		draw_texture_rect(cargo_art,Rect2(b-Vector2(31,35),Vector2(62,62)),false)
+		draw_circle(b-Vector2(0,4),7+3*pulse,Color(CYAN,0.16*pulse))
+		var ink=CYAN if close else GOLD
+		rect(b.x-32,b.y+23,64,20,DARK)
+		rect(b.x-28,b.y+23,56,1,Color(ink,0.75))
+		label(b.x,b.y+38,"%s М"%money(price()),14,ink,0.5)
 	for d in drops:
 		draw_circle(d[0],6,DARK)
 		draw_circle(d[0],4,GOLD)
@@ -1674,116 +1707,13 @@ func arena_hud():
 	weapon_slots()
 	draw_loot_notice()
 
-func draw_item_icon(i,p,dim,fade=1.0):
-	var a = (0.34 if dim else 1.0)*fade
-	if i==0:
-		var c = p+Vector2(0,2)
-		var outline = Color(DARK,a)
-		draw_arc(c,11,PI,TAU,24,outline,11.0)
-		for side in [-1,1]:
-			draw_line(c+Vector2(11*side,0),c+Vector2(11*side,15),outline,11.0)
-		draw_arc(c,11,PI,TAU,24,Color("ff5964",a),7.0)
-		for side in [-1,1]:
-			draw_line(c+Vector2(11*side,0),c+Vector2(11*side,9),Color("f04e5c",a),7.0)
-			draw_line(c+Vector2(11*side,6),c+Vector2(11*side,15),Color("d3dee8",a),7.0)
-			draw_line(c+Vector2(11*side,12),c+Vector2(11*side,15),Color("8fa3b5",a),2.0)
-		draw_arc(c,9,PI+0.35,PI+1.05,12,Color("ffc0c4",a),2.0)
-	elif i==1:
-		var tl = p+Vector2(-7,-15)
-		var tr = p+Vector2(7,-15)
-		var gl = p+Vector2(-15,-5)
-		var gr = p+Vector2(15,-5)
-		var ml = p+Vector2(-8,7)
-		var mr = p+Vector2(8,7)
-		var bt = p+Vector2(0,18)
-		var c0 = p+Vector2(0,-5)
-		draw_colored_polygon(PackedVector2Array([tl,tr,gr,mr,bt,ml,gl]),Color("1a9bdb",a))
-		draw_colored_polygon(PackedVector2Array([gl,ml,bt,c0]),Color("42d1f5",a))
-		draw_colored_polygon(PackedVector2Array([tl,tr,gr,gl]),Color("73e4ff",a))
-		draw_colored_polygon(PackedVector2Array([tl,gl,c0]),Color("d0f8ff",a))
-		var edge = Color("0b4e73",a)
-		draw_polyline(PackedVector2Array([tl,tr,gr,mr,bt,ml,gl,tl]),edge,2.0)
-		draw_line(gl,gr,edge,1.5)
-		draw_line(c0,bt,Color("0e7dad",a),1.5)
-	elif i==2:
-		var dark = Color(DARK,a)
-		draw_rect(Rect2(p.x-5,p.y-21,10,7),dark)
-		draw_rect(Rect2(p.x-3,p.y-20,6,5),Color("b7c8d6",a))
-		draw_rect(Rect2(p.x-16,p.y-15,32,31),dark)
-		draw_rect(Rect2(p.x-14,p.y-13,28,6),Color("b7c8d6",a))
-		draw_rect(Rect2(p.x-14,p.y+8,28,6),Color("b7c8d6",a))
-		draw_rect(Rect2(p.x-12,p.y-13,24,1),Color("e8f1f7",a))
-		draw_rect(Rect2(p.x-12,p.y+8,24,1),Color("e8f1f7",a))
-		draw_rect(Rect2(p.x-14,p.y-7,28,15),Color("9a531c",a))
-		for j in 4:
-			draw_rect(Rect2(p.x-14,p.y-7+j*4,28,3),Color("ffc857",a))
-		draw_rect(Rect2(p.x-11,p.y-7,2,15),Color("fff0b3",a))
-	elif i==3:
-		draw_rect(Rect2(p.x-4,p.y-22,8,6),Color(DARK,a))
-		draw_rect(Rect2(p.x-2,p.y-21,4,5),Color(GOLD,a))
-		draw_circle(p,18,Color(DARK,a))
-		draw_circle(p,15.5,Color("f5b942",a))
-		draw_circle(p,13.2,Color("fff1c4",a))
-		draw_arc(p,14.3,0,TAU,36,Color("ffe08a",a),1.4)
-		for ang in [0.0,PI/2.0,PI,PI*1.5]:
-			var d = Vector2.RIGHT.rotated(ang)
-			draw_line(p+d*10,p+d*12,Color("94733b",a),1.2)
-		draw_line(p,p+Vector2(0,-8),Color("6b4a20",a),2.2)
-		draw_line(p,p+Vector2(6,3),Color("6b4a20",a),2.2)
-		draw_circle(p,1.8,Color("d94b5b",a))
-	elif i==4:
-		for t in 12:
-			var ang = t*TAU/12.0
-			var tip = p+Vector2(18,0).rotated(ang)
-			var b1 = p+Vector2(14,0).rotated(ang-0.17)
-			var b2 = p+Vector2(14,0).rotated(ang+0.17)
-			draw_colored_polygon(PackedVector2Array([b1,tip,b2]),Color("e4eef6",a))
-		draw_circle(p,15.5,Color("b6cadb",a))
-		draw_circle(p,13.4,Color("9db4c7",a))
-		draw_circle(p,11.2,Color("d7e4ee",a))
-		draw_arc(p,8.0,0.35,1.85,10,Color("7f99ae",a),2.0)
-		draw_arc(p,8.0,0.35+PI,1.85+PI,10,Color("7f99ae",a),2.0)
-		draw_circle(p,4.6,Color("3b5064",a))
-		draw_circle(p,2.0,Color(DARK,a))
-	elif i==5:
-		draw_arc(p+Vector2(0,-10),6,PI,TAU,14,Color(DARK,a),4.0)
-		draw_rect(Rect2(p.x-16,p.y-11,32,25),Color(DARK,a))
-		draw_rect(Rect2(p.x-14,p.y-9,28,21),Color("45c98a",a))
-		draw_rect(Rect2(p.x-14,p.y-9,28,4),Color("7be3aa",a))
-		draw_rect(Rect2(p.x-14,p.y+8,28,4),Color("2a9a6b",a))
-		draw_rect(Rect2(p.x-3,p.y-6,6,15),Color(WHITE,a))
-		draw_rect(Rect2(p.x-8,p.y-1,16,6),Color(WHITE,a))
-	elif i==6:
-		draw_circle(p,18,Color(DARK,a))
-		draw_circle(p,16,Color("153d4d",a))
-		draw_arc(p,16,0,TAU,36,Color(CYAN,a),1.8)
-		for b in 4:
-			var ang = b*PI/2.0+0.35
-			var pts = [Vector2(2,-2),Vector2(9,-9),Vector2(15,-7),Vector2(14,1),Vector2(4,4)]
-			var poly = PackedVector2Array()
-			for v in pts: poly.append(p+v.rotated(ang))
-			draw_colored_polygon(poly,Color("7aefea",a))
-		draw_circle(p,4.8,Color(GOLD,a))
-		draw_circle(p,2.0,Color(DARK,a))
-	elif i==7:
-		draw_line(p,p+Vector2(20,0),Color("ff6b9e",0.22*a),11.0)
-		draw_line(p+Vector2(-1,0),p+Vector2(19,0),Color("ff5d8f",a),5.0)
-		draw_line(p,p+Vector2(18,0),Color("fff1f6",a),1.8)
-		draw_circle(p+Vector2(19,0),2.4,Color("ffd1e0",a))
-		var e = p+Vector2(-9,0)
-		draw_circle(e,12,Color(DARK,a))
-		draw_circle(e,9.5,Color("6a45c9",a))
-		draw_arc(e,7.6,0,TAU,24,Color("b79aff",a),1.5)
-		draw_circle(e,4.8,Color(GOLD,a))
-		draw_circle(e,2.4,Color("fff1c4",a))
-		draw_circle(e+Vector2(-3.4,-3.4),1.3,Color("e4d6ff",a))
-	elif i==8:
-		draw_circle(p,18,Color(DARK,a))
-		draw_circle(p,16,Color("3a2a66",a))
-		draw_arc(p,15.5,0,TAU,36,Color("a78bfa",a),1.8)
-		for off in [-4.5,4.5]:
-			var c=p+Vector2(off,0)
-			draw_polyline(PackedVector2Array([c+Vector2(-4.5,-7),c+Vector2(3,0),c+Vector2(-4.5,7)]),Color("ffe066",a),2.8)
+func draw_item_icon(i,p,dim,fade=1.0,size_px=44.0):
+	var size=Vector2.ONE*size_px
+	var opacity=fade*(0.56 if dim else 1.0)
+	var tint=Color("acc8dc") if dim else Color.WHITE
+	var origin=(p-size*0.5).round()
+	draw_texture_rect(icons[i],Rect2(origin+Vector2(0,2),size),false,Color(0,0,0,opacity*0.4))
+	draw_texture_rect(icons[i],Rect2(origin,size),false,Color(tint,opacity))
 
 func draw_weapon_icon(id,p,fade=1.0):
 	var rows=WEAPON_ROWS[id]
@@ -1898,11 +1828,11 @@ func item_card(i,x,y,w,h,have):
 			label(tx,y+48+j*15,lines[j],12,Color("c9bfe3") if module else GREY,0)
 		if module: label(tx,y+h-11,"МОДУЛЬ" if rail_level else "НЕАКТИВЕН",11,Color("c8a8ff"),0)
 	else:
-		label(tx,y+27,LOOT[i],name_size,Color("8275ad") if module else Color("587287"),0)
+		label(tx,y+27,LOOT[i],name_size,Color("a194ce") if module else Color("829bad"),0)
 		label(x+w-12,y+h-11,"НЕ НАЙДЕН",11,Color("6b5e96") if module else Color("496478"),1)
 		var lines=wrap_text(DESC[i],w-82,12)
 		for j in range(min(lines.size(),2)):
-			label(tx,y+48+j*15,lines[j],12,Color("5b527c") if module else Color("425b6f"),0)
+			label(tx,y+48+j*15,lines[j],12,Color("8175a4") if module else Color("698497"),0)
 		if module: label(tx,y+h-11,"МОДУЛЬ",11,Color("6b5e96"),0)
 
 func inventory():
@@ -2010,7 +1940,7 @@ func level_card(slot,choice,chosen):
 		label(cx,y+174,gun_stats(id,target),13,WHITE if chosen else Color("c3d3de"),0.5)
 		label(cx,y+194,"Оружие из повышения уровня",12,Color(tint,0.9),0.5)
 	else:
-		draw_item_icon(choice,Vector2(cx,cy),false)
+		draw_item_icon(choice,Vector2(cx,cy),false,1.0,60.0)
 		label(cx,y+128,LOOT[choice],21 if choice==8 else 25,WHITE if chosen else Color("dbe7ef"),0.5)
 		var old=gear[choice]
 		var preview="Новый предмет  →  +1" if old==0 else "Сейчас +%d  →  станет +%d"%[old,old+1]
@@ -2068,7 +1998,7 @@ func hero_row(i):
 			label(x+w-14,y+36,"Доступен сразу",13,GREY,1)
 	else:
 		label(x+16,y+19,HERO[i],19,Color("8299ab"),0)
-		label(x+16,y+36,"Оружие: "+HERO_WEAPON[i],13,Color("587287"),0)
+		label(x+16,y+36,"Оружие: "+HERO_WEAPON[i],13,Color("829bad"),0)
 		if i==1:
 			label(x+w-14,y+19,"Убить 150 мобов суммарно",13,Color("c3d3de"),1)
 			label(x+w-14,y+36,"Убито: %d / %d"%[min(record,LOADER_KILLS),LOADER_KILLS],13,CYAN,1)
@@ -2104,8 +2034,9 @@ func menu():
 	glow(Vector2(710,63),168,CYAN)
 	draw_colored_polygon(PackedVector2Array([Vector2(642,63),Vector2(780,63),Vector2(932,432),Vector2(494,432)]),Color(0.4,0.93,1,0.065))
 	glow(Vector2(687,385),115,GOLD)
-	draw_set_transform(Vector2(688,422),0,Vector2(1,0.22))
-	draw_circle(Vector2.ZERO,57,DARK)
+	draw_set_transform(Vector2(688,438),0,Vector2(1,0.16))
+	for radius in [64,57,51]:
+		draw_circle(Vector2.ZERO,radius,Color(0.01,0.03,0.06,0.22))
 	draw_set_transform(Vector2.ZERO)
 	worker(Vector2(688,365),11)
 	for i in 70: rect(490+fmod(121*i+7*i*i+clock*6,446),fmod(97*i+17*i*i+clock*9,534),3,3,Color(1,0.9,0.7,0.38))

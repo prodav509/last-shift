@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 64 64">
+<defs>
+<linearGradient id="main" x1="20%" y1="0%" x2="70%" y2="100%"><stop offset="0%" stop-color="#e5ffff"/><stop offset="33%" stop-color="#51edff"/><stop offset="67%" stop-color="#078cfd"/><stop offset="100%" stop-color="#4642e3"/></linearGradient>
+<linearGradient id="steel" x1="20%" y1="0%" x2="70%" y2="100%"><stop offset="0%" stop-color="#ffffff"/><stop offset="33%" stop-color="#cde5fa"/><stop offset="67%" stop-color="#7695b3"/><stop offset="100%" stop-color="#476887"/></linearGradient>
+<linearGradient id="gun" x1="20%" y1="0%" x2="70%" y2="100%"><stop offset="0%" stop-color="#6d8aaa"/><stop offset="50%" stop-color="#314965"/><stop offset="100%" stop-color="#152337"/></linearGradient>
+</defs>
+<g stroke-linejoin="round" stroke-linecap="round">
+<path d="M31 2 55 18 51 39 31 62 8 34 12 16Z" fill="url(#main)" stroke="#07152a" stroke-width="3"/>
+<path d="M12 17 31 4 22 22 10 33Z" fill="#91faff"/>
+<path d="M31 4 53 19 39 23 22 22Z" fill="#ceffff"/>
+<path d="M31 4 39 23 22 22Z" fill="#54e9ff"/>
+<path d="M22 22 31 59 10 33Z" fill="#169cf8"/>
+<path d="M39 23 31 59 49 38 53 19Z" fill="#1069db"/>
+<path d="M31 59 39 23 42 38Z" fill="#53dbff"/>
+<path d="M12 17 22 22 39 23 53 19M31 4 22 22 31 59" stroke="#e4ffff" fill="none" stroke-width="1.6"/>
+<path d="m44 6 2 7 7 2-7 2-2 7-2-7-7-2 7-2Z" fill="white"/>
+</g>
+</svg>
