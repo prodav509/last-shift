@@ -210,10 +210,29 @@ func check():
 		g.mobs[0].p=g.pos-direction*90
 		g.tick(0.016,direction)
 		assert(g.facing==direction and g.face.dot(direction)<-0.99)
+		assert(g.upper_facing==-direction and g.gun_dir.dot(g.face)>0.99)
 		g.tick(0.016,Vector2.ZERO)
 		assert(g.facing==direction)
 		g.queue_redraw()
 		await process_frame
+	# Пока враг за спиной, корпус удерживает цель даже между выстрелами.
+	g.hero=1
+	g.start()
+	g.left=1
+	g.spawn_cd=10
+	g.spawn(0)
+	g.mobs[0].life=500
+	g.mobs[0].p=g.pos+Vector2.DOWN*80
+	for n in 26:
+		g.tick(0.016,Vector2.UP)
+		assert(g.facing==Vector2.UP and g.upper_facing==Vector2.DOWN)
+	assert(g.aim_time==0 and g.gun_dir.y>0.99)
+	g.mobs.clear()
+	for n in 12:
+		var old_dir=g.gun_dir
+		g.tick(0.016,Vector2.UP)
+		assert(abs(old_dir.angle_to(g.gun_dir))<0.36)
+	assert(g.upper_facing==Vector2.UP)
 	for entry in [[5,1,"cross"],[10,1,"fan"],[15,2,"mines"],[20,2,"cross"]]:
 		g.start()
 		g.wave=entry[0]

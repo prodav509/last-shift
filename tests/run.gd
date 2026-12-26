@@ -228,6 +228,19 @@ func check():
 	assert(g.pickup_radius()==94)
 	for i in 6: g.tick(0.033,Vector2.ZERO)
 	assert(g.drops.is_empty() and g.coins==8 and g.xp==1.5 and is_equal_approx(g.hp,50.095))
+	g.perks.heal=1
+	g.drops=[[g.pos,4,0.0]]
+	g.tick(0.033,Vector2.ZERO)
+	assert(is_equal_approx(g.hp,50.31))
+	# С 85% ОЗ вдвое снижаются и базовое лечение, и бонус карты.
+	g.hp=g.cap*0.85
+	g.drops=[[g.pos,1,0.0]]
+	g.tick(0.033,Vector2.ZERO)
+	assert(is_equal_approx(g.hp,g.cap*0.85+0.1075))
+	g.hp=g.cap-0.01
+	g.drops=[[g.pos,1,0.0]]
+	g.tick(0.033,Vector2.ZERO)
+	assert(g.hp==g.cap)
 	g.perks.pull=1
 	assert(g.pickup_radius()==104)
 	g.gear[0]=5

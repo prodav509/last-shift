@@ -1,7 +1,7 @@
 extends Node2D
 
 const LOOT = ["Магнит","Кристалл","Катушка","Часы","Пила","Аптечка","Турбина","Лазер","Импульсный модуль"]
-const DESC = ["Дальше притягивает монеты и опыт","Замедляет врагов в синем круге","Цепная молния бьёт несколько целей","Чаще атаки и появление врагов","Режет врагов вблизи","Лечение при подборе золота","Повышает скорость движения","Модуль рельсотрона: +5,58 урона за уровень","Модуль рельсотрона: короче перезарядка"]
+const DESC = ["Дальше притягивает монеты и опыт","Замедляет врагов в синем круге","Цепная молния бьёт несколько целей","Чаще атаки и появление врагов","Режет врагов вблизи","Золото лечит. От 85% ОЗ эффект вдвое слабее","Повышает скорость движения","Модуль рельсотрона: +5,58 урона за уровень","Модуль рельсотрона: короче перезарядка"]
 const HERO = ["Охранник","Грузчик","Наёмник"]
 const HERO_WEAPON = ["Пистолет","Дробовик","Автомат"]
 const HERO_HP = [140,135,100]
@@ -127,6 +127,7 @@ const HERO_ROWS = [Rect2(58,286,395,44),Rect2(58,335,395,44),Rect2(58,384,395,44
 const MENU_START = Rect2(58,434,395,44)
 const SLOT_ONE = Rect2(816,432,60,60)
 const SLOT_TWO = Rect2(884,432,60,60)
+const PLASMA_RANGE = 335.0
 const PISTOL_RANGE = 280.0
 const PISTOL_CD = 0.36
 const SHOTGUN_RANGE = 205.0
@@ -161,6 +162,7 @@ const BRUTE_RADIUS = 92.0
 const BRUTE_DAMAGE = 24
 const BRUTE_COOLDOWN = 5.0
 const PICKUP_HEAL = 0.095
+const PICKUP_HEAL_BONUS = 0.12
 const LEVEL_HEAL = 8
 var mode = "menu"
 var hero = 0
@@ -174,6 +176,11 @@ var pos = Vector2(WORLD_W/2.0,WORLD_H/2.0)
 var face = Vector2.RIGHT
 var facing = Vector2.DOWN
 var aim_time=0.0
+var upper_facing=Vector2.DOWN
+var gun_dir=Vector2.RIGHT.rotated(0.2)
+var relaxed=1.0
+var shoulder=1.0
+var hand_offset=Vector2(-5,7)
 var mobs = []
 var drops = []
 const MAGNET_STEP=16
@@ -367,6 +374,11 @@ func start():
 	pos = Vector2(WORLD_W/2.0,WORLD_H/2.0)
 	face = Vector2.RIGHT
 	facing=Vector2.DOWN
+	upper_facing=facing
+	gun_dir=Vector2.RIGHT.rotated(0.2)
+	relaxed=1.0
+	shoulder=1.0
+	hand_offset=Vector2(-5,7)
 	aim_time=0.0
 	update_camera()
 	mobs.clear()
@@ -461,7 +473,7 @@ func loot_item_bonus(item,rank):
 		2: return "+%s к урону молнии   •   +%d к числу целей"%[num(4.7*rank),rank]
 		3: return "+%s%% к темпу атак   •   +%d%% к темпу появления врагов"%[num((0.11+0.02*bonus("amplify"))*rank*100.0,1),16*rank]
 		4: return "+%s к урону пилы"%num(5.6*rank)
-		5: return "+%s ОЗ за подбор золота"%num(PICKUP_HEAL*rank*(1.0-0.065*threat()),3)
+		5: return "+%s ОЗ за золото • от 85%% ОЗ вдвое меньше"%num(PICKUP_HEAL*rank*(1.0-0.065*threat()),3)
 		6: return "+%d к скорости передвижения"%[10*rank]
 		7: return "+%s к урону рельсотрона"%num(RAIL_LASER_BONUS*rank*0.93)
 		_:
@@ -911,7 +923,7 @@ func rail_speed():
 	return 1.0+IMPULSE_BOOST*gear[8]+0.12*bonus("rail_speed")+0.15*bonus("cycle")
 
 func fire_plasma(pace):
-	var target=nearest(pos,335,[])
+	var target=nearest(pos,PLASMA_RANGE,[])
 	if not target: return false
 	face=pos.direction_to(target.p)
 	if face==Vector2.ZERO: face=Vector2.RIGHT
@@ -990,6 +1002,7 @@ func shot_victim(shot):
 	return null
 
 func combat(dt):
+	var fired_any=false
 	zap-=dt
 	saw-=dt
 	var pace=attack_pace()
@@ -1007,9 +1020,10 @@ func combat(dt):
 			3: fired=fire_railgun(pace)
 			4: fired=fire_plasma(pace)
 		if fired:
+			fired_any=true
 			sound(3 if id>=3 else 0)
 			held_id=id
-			aim_time=0.32
+			aim_time=0.24
 			kick_length=[0.13,0.2,0.10,0.24,0.2][id]
 			attack_kick=kick_length
 	ice_cd-=dt
@@ -1038,6 +1052,7 @@ func combat(dt):
 			if pos.distance_to(m.p)<65:
 				hit(m,(8+gear[4]*5.6+8*bonus("teeth"))*crit("saw_crit"))
 		saw=0.42/(rotation*(1+bonus("blade")))
+	return fired_any
 
 func ice_pulse():
 	for m in mobs.duplicate():
@@ -1059,6 +1074,35 @@ func monster_tint(m):
 func pickup_radius(skip_ranks=0):
 	var rank=gear[0]-skip_ranks
 	return 78+min(rank,1)*MAGNET_STEP+max(0,rank-1)*30+MAGNET_PULL*bonus("pull")
+
+# Разворот начинается до входа в дальность стрельбы. На сам выстрел влияет только combat.
+const AIM_RANGES=[PISTOL_RANGE,SHOTGUN_RANGE,RIFLE_RANGE,RAIL_RANGE,PLASMA_RANGE]
+func update_stance(dt,firing=false):
+	var reach=0.0
+	for id in weapons:
+		if id>=0: reach=max(reach,AIM_RANGES[id])
+	var target=nearest(pos,reach+64,[])
+	var goal=facing
+	if firing or (aim_time>0 and (target==null or attack_kick>0)):
+		goal=face
+	elif target!=null:
+		goal=pos.direction_to(target.p)
+	if goal==Vector2.ZERO: goal=upper_facing
+	var rest=target==null and aim_time<=0 and facing==Vector2.DOWN
+	relaxed=0.0 if firing else move_toward(relaxed,float(rest),dt*10)
+	if rest: goal=Vector2.RIGHT.rotated(0.2)
+	var turn=gun_dir.angle_to(goal)
+	gun_dir=goal if firing else gun_dir.rotated(clamp(turn,-dt*22,dt*22))
+	# Сохраняем плечо около вертикали, чтобы ствол не прыгал при малом смещении цели.
+	if abs(gun_dir.x)>0.34: shoulder=sign(gun_dir.x)
+	var reach_x=lerpf(11,14 if gun_dir.y<0 else 7,abs(gun_dir.y))
+	var offset=Vector2(shoulder*reach_x,5+min(gun_dir.y,0.0)*7)
+	hand_offset=hand_offset.move_toward(offset.lerp(Vector2(-5,7),relaxed),dt*360)
+	if rest:
+		upper_facing=Vector2.DOWN
+	elif upper_facing.dot(gun_dir)<0.60:
+		if abs(gun_dir.x)>abs(gun_dir.y): upper_facing=Vector2(sign(gun_dir.x),0)
+		else: upper_facing=Vector2(0,sign(gun_dir.y))
 
 func tick(dt,direction):
 	safe-=dt
@@ -1100,7 +1144,8 @@ func tick(dt,direction):
 			left-=1
 			spawn_cd=wave_spawn_delay()
 			if mobs.size()>21: spawn_cd+=min(0.50,(mobs.size()-21)*0.045)
-	combat(dt)
+	var fired=combat(dt)
+	update_stance(dt,fired)
 	for m in mobs.duplicate():
 		m.flash-=dt
 		var d=pos.distance_to(m.p)
@@ -1177,7 +1222,9 @@ func tick(dt,direction):
 					resources+=drop[1]*bonus("extra")
 					coins+=drop[1]+int(resources/10.0)
 					resources%=10
-					hp=min(cap,hp+(PICKUP_HEAL*gear[5]+0.12*bonus("heal"))*(1-0.065*threat()))
+					var heal=(PICKUP_HEAL*gear[5]+PICKUP_HEAL_BONUS*bonus("heal"))*(1-0.065*threat())
+					if hp>=cap*0.85: heal*=0.5
+					hp=min(cap,hp+heal)
 					continue
 				xp+=drop[2]*(1.0+0.10*bonus("extra"))
 				while xp>=xp_need():
@@ -1297,7 +1344,7 @@ func worker(p,s):
 	var pal=hero_palette(hero)
 	for i in pal.size(): pal[i]=pal[i].lerp(HURT_PALETTE[i],pain*0.8)
 	var torso=p+Vector2(step*0.35,breath-abs(step)*0.55+pain*0.8)*s
-	var look=Vector2.DOWN if mode=="menu" else facing
+	var look=Vector2.DOWN if mode=="menu" else upper_facing
 	var rows=HERO_IDLE.slice(0,10)
 	if look==Vector2.UP: rows=BACK_ROWS
 	if look.x!=0:
@@ -1306,7 +1353,7 @@ func worker(p,s):
 	for side in [-1,1]:
 		var hip=(torso+Vector2(side*1.9,2.7)*s).round()
 		var swing=side*step
-		var boot=(hip+Vector2(look.x*swing*1.4,2.55+swing*0.62)*s).round()
+		var boot=(hip+Vector2(facing.x*swing*1.4,2.55+swing*0.62)*s).round()
 		if mode=="menu": boot.y=round(p.y+5.25*s)
 		var knee=hip.lerp(boot,0.5).round()
 		for joint in [hip,knee,boot]:
@@ -1525,18 +1572,37 @@ func monster(m):
 		draw_arc(p,25+charge*5,0,TAU,28,Color("ff6bb5",0.35+0.4*charge),2.0)
 		draw_circle(p+Vector2(0,-4),2.0+2.5*charge,Color("ffe27a",0.55+0.35*charge))
 
+func draw_saw(center,angle):
+	var rim=PackedVector2Array()
+	for i in 10:
+		var axis=Vector2.RIGHT.rotated(angle+i*TAU/10)
+		rim.append(center+axis*9)
+		rim.append(center+axis.rotated(0.39)*14)
+		rim.append(center+axis.rotated(0.48)*13.8)
+	rim.append(rim[0])
+	draw_polyline(rim,DARK,2.6)
+	draw_colored_polygon(rim,Color("d9efff"))
+	draw_circle(center,8,Color("536b82"))
+	draw_circle(center,6.8,Color("9fb9cd"))
+	for i in 4:
+		var spoke=Vector2.RIGHT.rotated(angle+i*TAU/4)
+		draw_line(center+spoke*5,center+spoke*7,DARK,1.8)
+	draw_circle(center,4.6,DARK)
+	draw_circle(center,3.4,GOLD)
+	draw_circle(center,1.7,DARK)
+
 func arena_world():
 	for b in boxes:
 		var close=pos.distance_to(b)<49
 		var pulse=(sin(anim_time*3+b.x)+1)*0.5
-		glow(b,46+4*pulse,CYAN if close else GOLD)
-		draw_rect(Rect2(b+Vector2(-28,17),Vector2(56,10)),Color(0,0,0,0.42))
-		draw_texture_rect(cargo_art,Rect2(b-Vector2(31,35),Vector2(62,62)),false)
+		glow(b,41+4*pulse,CYAN if close else GOLD)
+		draw_rect(Rect2(b+Vector2(-25,15),Vector2(50,9)),Color(0,0,0,0.42))
+		draw_texture_rect(cargo_art,Rect2(b-Vector2(28,32),Vector2(56,56)),false)
 		draw_circle(b-Vector2(0,4),7+3*pulse,Color(CYAN,0.16*pulse))
 		var ink=CYAN if close else GOLD
-		rect(b.x-32,b.y+23,64,20,DARK)
-		rect(b.x-28,b.y+23,56,1,Color(ink,0.75))
-		label(b.x,b.y+38,"%s М"%money(price()),14,ink,0.5)
+		rect(b.x-29,b.y+20,58,20,DARK)
+		rect(b.x-25,b.y+20,50,1,Color(ink,0.75))
+		label(b.x,b.y+35,"%s М"%money(price()),14,ink,0.5)
 	for d in drops:
 		var point=d[0].round()
 		var blue=d[2]>0
@@ -1554,9 +1620,7 @@ func arena_world():
 		draw_arc(pos,60,0,TAU,48,GREY,1)
 		for i in 1+bonus("blade"):
 			var blade=pos+Vector2.RIGHT.rotated(saw_angle+i*TAU/(1+bonus("blade")))*60
-
-			draw_circle(blade,8,WHITE)
-			draw_circle(blade,4,DARK)
+			draw_saw(blade,saw_angle*2.4)
 	for m in mobs: monster(m)
 	for beam in beams:
 		var fade=clamp(beam.t/beam.max,0.0,1.0)
@@ -1623,16 +1687,13 @@ func arena_world():
 	for radius in [17,14,12]:
 		draw_circle(Vector2.ZERO,radius,Color(0.01,0.03,0.06,0.22))
 	draw_set_transform(-cam*ZOOM,0,Vector2.ONE*ZOOM)
-	var aim=face if aim_time>0 and face!=Vector2.ZERO else facing
-	var side=-1.0 if aim.x< -0.001 else 1.0
-	var grip=body+Vector2(side*(10+2*abs(aim.y)),6+2*aim.y)-aim*2.0*recoil
-	var ang=aim.angle()-side*0.09*recoil
-	if aim_time<=0 and facing==Vector2.DOWN:
-		grip=body+Vector2(-5,7)
-		ang=0.20
-	if aim.y< -0.4: draw_held_weapon(grip,ang,held_id)
+	var aim=gun_dir
+	var grip=body+hand_offset-aim*2.0*recoil
+	var ang=aim.angle()-aim.x*0.09*recoil
+	var behind=aim.y< -0.40
+	if behind: draw_held_weapon(grip,ang,held_id)
 	worker(body,3)
-	if aim.y>= -0.4: draw_held_weapon(grip,ang,held_id)
+	if not behind: draw_held_weapon(grip,ang,held_id)
 
 	if nearby()!=null:
 		var x=clamp(pos.x,110,WORLD_W-110)
@@ -1764,8 +1825,8 @@ func draw_held_weapon(p,ang,id):
 	var rows=HAND_ART[id]
 	var pal=WEAPON_PALETTES[id]
 	var pivot=HAND_GRIP[id]
-	var flip=1.0 if cos(ang)>=-0.001 else -1.0
-	draw_set_transform((p-cam)*ZOOM,ang,Vector2(1,flip)*1.6*ZOOM)
+	var flip=shoulder
+	draw_set_transform((p-cam)*ZOOM,ang,Vector2(1,flip)*1.8*ZOOM)
 	for yy in rows.size():
 		var row=rows[yy]
 		for xx in row.length():
