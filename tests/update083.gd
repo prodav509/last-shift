@@ -56,7 +56,7 @@ func check():
 	flyer.p=g.pos+Vector2.RIGHT*120
 	flyer.ai_cd=0
 	g.mob_move(flyer,0.01,100)
-	assert(flyer.hover>0.5)
+	assert(is_equal_approx(flyer.hover,g.HOVER) and flyer.hover==0.34 and flyer.hover<0.61)
 	var origin=flyer.p
 	var target=flyer.aim
 	g.pos.y+=60

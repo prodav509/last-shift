@@ -12,8 +12,8 @@ const AMMO=[
 ]
 const EFFECT=["+8% к темпу стрельбы","+5% к скорости ходьбы","+10% урона","+25% урона боссам","+14% к темпу стрельбы","+15% к дальности","+5 п. п. к шансу крита"]
 const TASK=[
-	["160 убийств","Открыть 7 ящиков","Босс 5 • 4 ящика","Босс 10 • 60% ОЗ","Босс 15 • 12 ящиков"],
-	["Убить 6 Громил","200 убийств","Босс 5 • вблизи (≤120)","Босс 10 • 8 ящиков","Босс 15 • 50% ОЗ"],
+	["160 убийств","Открыть 7 ящиков","Босс 5 • 4 ящика","Босс 10 • 60% ОЗ","Босс 15 • 12 ящиков","Убить 25 стрелков","Босс 15 • 300 убийств"],
+	["Убить 6 Громил","200 убийств","Босс 5 • вблизи (≤120)","Босс 10 • 8 ящиков","Босс 15 • 50% ОЗ","Убить 12 Громил","Босс 15 • 350 убийств"],
 	["Убить 20 стрелков","Достичь 18 уровня","Босс 5 • 70% ОЗ","Босс 10 • 20 стрелков","Победить Ядро","Убить 30 стрелков","Босс 15 • 10 ящиков"]
 ]
 var brutes=0
@@ -28,8 +28,8 @@ var rewards=[]
 var preview_part=-1
 var preview_gun=-1
 
-func part_count(id):
-	return 7 if id==2 else 5
+func part_count(_id):
+	return EFFECT.size()
 
 func read_profile(cfg):
 	preview_part=-1
@@ -98,7 +98,7 @@ func killed(g,m):
 	if (g.hero==0 and g.kills==160) or (g.hero==1 and brutes>=6) or (g.hero==2 and shooters>=20):
 		unlock(g,0,"ДОСТИЖЕНИЕ")
 	if g.hero==1 and g.kills==200: unlock(g,1,"ДОСТИЖЕНИЕ")
-	if g.hero==2 and shooters==30: unlock(g,5,"ДОСТИЖЕНИЕ")
+	if [shooters>=25,brutes>=12,shooters>=30][g.hero]: unlock(g,5,"ДОСТИЖЕНИЕ")
 	if m.kind!=3: return
 	var life=float(g.hp)/g.cap
 	match g.wave:
@@ -107,7 +107,7 @@ func killed(g,m):
 		10:
 			if [life>=0.6,g.opened>=8,shooters>=20][g.hero]: unlock(g,3,"ДОСТИЖЕНИЕ")
 		15:
-			if g.hero==2 and g.opened>=10: unlock(g,6,"ДОСТИЖЕНИЕ")
+			if [g.kills>=300,g.kills>=350,g.opened>=10][g.hero]: unlock(g,6,"ДОСТИЖЕНИЕ")
 			if [g.opened>=12,life>=0.5,false][g.hero]: unlock(g,4,"ДОСТИЖЕНИЕ")
 		20:
 			if g.hero==2: unlock(g,4,"ДОСТИЖЕНИЕ")
@@ -155,7 +155,7 @@ func tab(i):
 	return Rect2(36+i*299,84,290,44)
 
 func row(i):
-	return Rect2(391,147+i*46,533,43) if gun==2 else Rect2(391,147+i*64,533,58)
+	return Rect2(391,147+i*46,533,43)
 
 func select_gun(id):
 	gun=id
@@ -198,37 +198,9 @@ func count_parts(id):
 		if owned[id] & (1<<i): total+=1
 	return total
 
-func badge(g,x,y,part,c):
-	var shade=Color("2e475b")
-	g.rect(x,y,40,40,g.DARK)
-	if part==5:
-		g.draw_arc(Vector2(x+20,y+20),11,0,TAU,24,c,3)
-		for d in [Vector2.RIGHT,Vector2.DOWN,Vector2.LEFT,Vector2.UP]:
-			g.draw_line(Vector2(x+20,y+20)+d*6,Vector2(x+20,y+20)+d*16,c,2)
-		g.rect(x+19,y+19,3,3,c)
-	elif part==6:
-		g.rect(x+5,y+15,16,11,shade)
-		g.rect(x+8,y+13,11,3,g.GREY)
-		g.rect(x+18,y+17,5,7,c)
-		g.rect(x+23,y+19,13,2,c)
-	elif part==0:
-		for i in 4:
-			g.rect(x+11-i,y+6+i*7,19,7,shade)
-			g.rect(x+14-i,y+7+i*7,13,4,c)
-		g.rect(x+6,y+32,22,3,c)
-	elif part==1:
-		for i in 3:
-			g.rect(x+6+i*8,y+18-i*4,7,14-i*3,c)
-			g.rect(x+8+i*8,y+20-i*4,3,6-i*2,shade)
-		g.rect(x+5,y+10,29,4,c)
-	else:
-		for i in part-1:
-			var bx=x+17+9*i-(part-2)*4
-			g.rect(bx+2,y+7,3,3,c)
-			g.rect(bx,y+10,7,7,c)
-			g.rect(bx,y+18,7,12,shade)
-			g.rect(bx,y+18,2,12,c)
-			g.rect(bx,y+31,7,2,c)
+func badge(g,x,y,id,part,lit,alpha=1.0):
+	var icon=g.weapon_art.module_icon(id,part,lit)
+	g.draw_texture_rect(icon,Rect2(x,y,40,40),false,Color(1,1,1,alpha))
 
 func draw(g):
 	var panel=Color("112637")
@@ -271,7 +243,7 @@ func draw(g):
 	g.label(355,393,"+5%" if installed(gun,1) else "+0%",16,g.CYAN,1)
 	g.label(54,418,"Урон / по боссам",15,g.GREY)
 	g.label(355,418,"+%d%%  /  +%d%%"%[roundi((damage(gun)-1)*100),roundi((damage(gun,true)-1)*100)],16,g.CYAN,1)
-	g.label(54,447,("Дальность %s   •   Крит %d%%"%[g.num(g.attack_range(2),1),5 if installed(2,6) else 0]) if gun==2 else "Две детали и один тип патронов",14,g.WHITE)
+	g.label(54,447,"Дальность %s   •   Крит %d%%"%[g.num(g.attack_range(gun),2),5 if installed(gun,6) else 0],14,g.WHITE)
 	for i in part_count(gun):
 		var r=row(i)
 		var y=r.position.y
@@ -281,8 +253,8 @@ func draw(g):
 		var c=COLORS[i]
 		g.draw_rect(r,Color("3a2f1b") if testing else (Color("153446") if on else panel))
 		g.draw_rect(r,g.GOLD if cursor==i or testing else (g.CYAN if r.has_point(mouse) else line),false,2 if testing else 1)
-		badge(g,402,y+(1 if gun==2 else 9),i,c)
-		if gun==2: y-=7
+		badge(g,402,y+1,gun,i,visual_installed(gun,i))
+		y-=7
 		g.label(454,y+24,part_name(gun,i),16,g.WHITE)
 		g.label(454,y+45,EFFECT[i],14,c)
 		var action=("СНЯТЬ" if on else "УСТАНОВИТЬ") if known else "ПРИМЕРИТЬ"

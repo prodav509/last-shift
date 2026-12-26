@@ -84,10 +84,10 @@ func check():
 	assert(g.shield==g.shield_max())
 	g.begin_wave(); assert(g.shield==g.shield_max())
 	# 6. Громила: меньше и слабее, доля ниже; дальняя атака с упреждением, затем фиксируется и уклониема.
-	assert(g.BRUTE_BASE_HP<150.0 and g.BRUTE_BASE_HP>=127.0)
+	assert(g.BRUTE_BASE_HP==126.0)
 	g.start(); g.wave=11; g.spawn(4); assert(is_equal_approx(g.mobs.back().life,g.BRUTE_BASE_HP*g.wave_health_scale(11)))
 	assert(is_equal_approx(g.brute_chance(),0.05))
-	g.wave=20; assert(is_equal_approx(g.brute_chance(),0.158) and g.brute_chance()<0.24)
+	g.wave=20; assert(is_equal_approx(g.brute_chance(),0.095) and g.brute_chance()<0.24)
 	g.wave=10; assert(g.brute_chance()==0.0)
 	# Дальний удар по движущейся влево цели: точка впереди, после фиксации не следует за разворотом.
 	g.start(); g.left=0; g.mobs.clear(); g.gun=999.0; g.wave=11; g.spawn(4)

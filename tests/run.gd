@@ -129,8 +129,9 @@ func check():
 			break
 	assert(found_item and g.note_time==0.0)
 	var card=g.loot_current.duplicate()
-	assert(card["name"]==g.LOOT[card["id"]] and card["color"]==[g.WHITE,g.WHITE,g.CYAN,Color("d89aff")][int(card["badge"].substr(1))])
-	assert(card["rarity"] in ["ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"] and card["badge"].begins_with("+"))
+	var item_rank=int(g.gear[card["id"]])
+	assert(card["name"]==g.LOOT[card["id"]] and card["color"]==[g.WHITE,g.WHITE,g.CYAN,Color("d89aff")][item_rank])
+	assert(card["rarity"] in ["ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"] and card["badge"]=="Ур. %d"%item_rank)
 	assert(card["bonus"].begins_with("+") and card["bonus"].length()>5)
 	assert(is_equal_approx(g.LOOT_SHOW_TIME,3.0) and g.loot_feed.is_empty() and g.loot_elapsed==0.0)
 	g.update_loot(0.12)
@@ -139,19 +140,17 @@ func check():
 	assert(is_equal_approx(g.loot_alpha(),1.0))
 	g.queue_redraw()
 	await process_frame
-	assert(g.loot_card_rect().position==Vector2(g.LOOT_CARD_X,50.0))
+	var fixed_notice=Rect2(g.LOOT_CARD_X,g.LOOT_CARD_Y,g.LOOT_CARD_W,g.LOOT_CARD_H)
+	assert(g.loot_card_rect()==fixed_notice and g.loot_card_rect().position.y==g.MODULE_NOTICE.position.y and not g.loot_card_rect().intersects(g.MODULE_NOTICE))
 	g.pos=Vector2(g.WORLD_W/2.0,100.0)
 	g.update_camera()
-	assert(g.loot_card_rect().position==Vector2(g.LOOT_CARD_X,g.LOOT_CARD_Y))
+	assert(g.loot_card_rect()==fixed_notice)
 	g.mobs=[{"kind":3,"p":g.cam+Vector2(480.0/g.ZOOM,150.0/g.ZOOM)}]
-	assert(g.loot_card_rect()==null)
-	var frozen_loot=g.loot_elapsed
-	g.update_loot(0.5)
-	assert(g.loot_elapsed==frozen_loot)
+	assert(g.loot_card_rect()==fixed_notice)
 	g.mobs.clear()
 	g.pos=Vector2(g.WORLD_W/2.0,g.WORLD_H/2.0)
 	g.update_camera()
-	assert(g.loot_card_rect().position==Vector2(g.LOOT_CARD_X,50.0))
+	assert(g.loot_card_rect()==fixed_notice)
 	var second=card.duplicate()
 	second["name"]="Вторая находка"
 	g.enqueue_loot(second)
@@ -224,9 +223,9 @@ func check():
 	g.drops=[[g.pos+Vector2.RIGHT*89,1,0.0],[g.pos,0,1.5]]
 	g.tick(0.033,Vector2.ZERO)
 	assert(g.hp==50 and g.coins==7 and g.xp==1.5 and g.drops.size()==1)
-	assert(g.pickup_radius()==78)
+	assert(is_equal_approx(g.pickup_radius(),85.8))
 	g.gear[0]=1
-	assert(g.pickup_radius()==94)
+	assert(is_equal_approx(g.pickup_radius(),103.4))
 	for i in 6: g.tick(0.033,Vector2.ZERO)
 	assert(g.drops.is_empty() and g.coins==8 and g.xp==1.5 and is_equal_approx(g.hp,50.095))
 	g.perks.heal=1
@@ -243,9 +242,9 @@ func check():
 	g.tick(0.033,Vector2.ZERO)
 	assert(g.hp==g.cap)
 	g.perks.pull=1
-	assert(g.pickup_radius()==104)
+	assert(is_equal_approx(g.pickup_radius(),104.0*1.10))
 	g.gear[0]=5
-	assert(g.pickup_radius()==224)
+	assert(is_equal_approx(g.pickup_radius(),224.0*1.10))
 	g.start()
 	g.left=0
 	g.mobs.clear()
@@ -273,7 +272,7 @@ func check():
 	assert(g.level==2 and g.cap==cap_before+4 and g.hp==g.cap)
 	assert(g.level_choices.size()==3)
 	assert(g.level_choices[0]!=g.level_choices[1] and g.level_choices[0]!=g.level_choices[2] and g.level_choices[1]!=g.level_choices[2])
-	for item in g.level_choices: assert((item>=0 and item<g.LOOT.size()) or item in [g.CHOICE_WEAPON+3,g.CHOICE_WEAPON+4])
+	for item in g.level_choices: assert((item>=0 and item<g.LOOT.size()) or item in [g.CHOICE_WEAPON+g.hero,g.CHOICE_WEAPON+3,g.CHOICE_WEAPON+4])
 	var offered=g.level_choices.duplicate()
 	var before_upgrade=g.gear.duplicate()
 	g.queue_redraw()
@@ -333,7 +332,8 @@ func check():
 			assert(special==1 and normals==2)
 			assert(rolled[0]!=rolled[1] and rolled[0]!=rolled[2] and rolled[1]!=rolled[2])
 	for trial in 30:
-		for value in g.roll_choices(0.04): assert(value<g.CHOICE_WEAPON and value>=0)
+		assert(g.roll_choices(0.04).has(g.CHOICE_WEAPON+g.hero))
+		for value in g.roll_choices(0.40): assert(value<g.CHOICE_WEAPON and value>=0)
 		for value in g.roll_choices(0.99): assert(value<g.CHOICE_WEAPON and value>=0)
 	# Новый рельсотрон занимает свободный второй слот.
 	g.start()
@@ -345,22 +345,24 @@ func check():
 	await process_frame
 	press(g,KEY_1)
 	assert(g.weapons==[0,3] and g.ranks[3]==1 and g.rail_level==1 and g.pending_weapon==-1)
-	assert(g.upgrades==1 and g.level_choices.is_empty() and not g.loot_current.is_empty() and g.loot_current["type"]=="weapon" and g.loot_current["id"]==3)
+	assert(g.upgrades==1 and g.level_choices.is_empty() and g.loot_current.is_empty() and g.loot_feed.is_empty())
 	# Повторная плазма улучшает имеющийся экземпляр в его слоте; затем открывается следующее ожидающее повышение.
 	g.start()
 	g.offer_weapon(4)
 	assert(g.weapons==[0,4] and g.ranks[4]==1 and g.pending_weapon==-1)
+	g.loot_current={}; g.loot_feed.clear()
 	g.level_choices=[g.CHOICE_WEAPON+4,0,1]
 	g.offers=[[],[],[]]
 	g.pending_choices=1
 	g.upgrades=0
 	press(g,KEY_1)
 	assert(g.upgrades==1)
-	assert(g.pending_weapon==-1 and g.weapons==[0,4] and g.ranks[4]==2 and g.pending_choices==0 and g.level_choices.size()==3)
+	assert(g.pending_weapon==-1 and g.weapons==[0,4] and g.ranks[4]==2 and g.pending_choices==0 and g.level_choices.size()==3 and g.loot_current.is_empty() and g.loot_feed.is_empty())
 	# Новая плазма при двух занятых слотах: отказ сохраняет оба оружия, замена разрешена только в выбранный слот.
 	g.start()
 	g.offer_weapon(3)
 	assert(g.weapons==[0,3] and g.rail_level==1)
+	g.loot_current={}; g.loot_feed.clear()
 	g.level_choices=[g.CHOICE_WEAPON+4,0,1]
 	g.offers=[[],[],[]]
 	g.upgrades=0
@@ -376,6 +378,7 @@ func check():
 	assert(g.pending_weapon==4 and g.weapons==[0,3])
 	g.resolve_weapon(1)
 	assert(g.pending_weapon==-1 and g.weapons==[0,4] and g.ranks[4]==1 and g.rail_level==0)
+	assert(g.loot_current.is_empty() and g.loot_feed.is_empty())
 	assert(g.RAIL_DROP_RATE==0.03 and g.PLASMA_DROP_RATE==0.08)
 	# Фиолетовый стрелок не стреляет сразу, пуля летит медленнее героя.
 	g.start()
@@ -800,7 +803,7 @@ func check():
 	g.record=0
 	g.boss10=false
 	g.hero=0
-	seed(3)
+	seed(13)
 	g.start()
 	var bosses=0
 	var last=0

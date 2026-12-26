@@ -27,9 +27,9 @@ func check():
 	quiet(g,1); g.drops=[[g.pos+Vector2(30,0),0,1.0]]
 	g.tick(0.05,Vector2.ZERO)
 	assert(g.drops.is_empty() and g.xp>0.9)
-	assert(g.pickup_radius()==78.0)
-	g.gear[0]=1; assert(g.pickup_radius()==94.0)
-	g.gear[0]=2; assert(g.pickup_radius()==124.0)
+	assert(is_equal_approx(g.pickup_radius(),78.0*1.10))
+	g.gear[0]=1; assert(is_equal_approx(g.pickup_radius(),94.0*1.10))
+	g.gear[0]=2; assert(is_equal_approx(g.pickup_radius(),124.0*1.10))
 	# 2. Клик по любой строке инвентаря и правильные единицы.
 	quiet(g,1); g.gear=[3,4,5,6,7,8,10,1,1,9]; g.perks={"stride":2,"sprint":1,"frost":1}; g.gear[0]=5
 	g.inventory_open=true; g.inventory_cursor=0
@@ -39,8 +39,8 @@ func check():
 	g.inventory_cursor=6; g.queue_redraw(); await process_frame
 	g.inventory_cursor=1; g.queue_redraw(); await process_frame
 	var rows_mag=g.item_stat_rows(0); assert(rows_mag[0]["unit"]=="radius")
-	assert(g.stat_text(rows_mag[0]["base"],rows_mag[0]["unit"])=="+16 px")
-	assert(g.stat_text(g.pickup_radius()-78.0,"radius").ends_with(" px") and not g.stat_text(16.0,"radius").contains("с"))
+	assert(g.stat_text(rows_mag[0]["base"],rows_mag[0]["unit"])=="+17,6 px")
+	assert(g.stat_text(g.pickup_radius()-78.0*1.10,"radius").ends_with(" px") and not g.stat_text(16.0,"radius").contains("с"))
 	assert(g.stat_text(g.item_stat_rows(1)[0]["current"],g.item_stat_rows(1)[0]["unit"]).ends_with(" px"))
 	assert(g.stat_text(g.item_stat_rows(2)[2]["current"],g.item_stat_rows(2)[2]["unit"]).ends_with(" px"))
 	assert(g.item_stat_rows(6)[0]["unit"]=="px" and g.stat_text(g.item_stat_rows(6)[0]["current"],"px").ends_with("px/с"))
@@ -104,7 +104,7 @@ func check():
 	g.tick(0.1,Vector2.ZERO)
 	var expected_speed=(40.0+11*2.6+(11-10)*11.0)*0.99
 	assert(abs(start_p.distance_to(brute.p)-expected_speed*0.1)<0.05)
-	assert(abs(g.BOSS_ATTACK_INTERVAL_P1/2.28-0.90)<0.001 and abs(g.BOSS_ATTACK_INTERVAL_P2/1.65-0.90)<0.001)
+	assert(abs(g.BOSS_ATTACK_INTERVAL_P1/2.28-0.90)<0.001 and g.CORE_RHYTHM.max()<1.485 and g.CORE_RHYTHM.min()<1.1)
 	# Урон Катушки, интервал рюкзака, шансы сердечек и параметры Щита не изменены.
 	assert(g.BACKPACK_INTERVAL==0.085 and g.BACKPACK_DAMAGE==0.68 and g.BACKPACK_LEVEL_DAMAGE==0.034)
 	assert(g.HEART_NORMAL_CHANCE==0.02 and g.HEART_BRUTE_CHANCE==0.03 and g.HEART_PICKUP_RADIUS==40.0)
