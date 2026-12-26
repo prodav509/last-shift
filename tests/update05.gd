@@ -159,7 +159,7 @@ func check():
 		g.boss_tick(m,0.5,100)
 		assert(m.aim==aim and g.hp==135)
 		g.boss_tick(m,0.41,100)
-		assert(is_equal_approx(m.cd,2.28))
+		assert(is_equal_approx(m.cd,g.BOSS_ATTACK_INTERVAL_P1))
 		if w==5: assert(is_equal_approx(g.hp,135-g.boss_damage(28)))
 		if w==10:
 			assert(m.dash)
@@ -171,7 +171,7 @@ func check():
 			g.boss_tick(m,0.2,100)
 			assert(m.phase==2 and m.attack=="dash")
 			g.boss_tick(m,0.91,100)
-			assert(m.dash and g.bullets.size()==18 and is_equal_approx(m.cd,1.65))
+			assert(m.dash and g.bullets.size()==18 and is_equal_approx(m.cd,g.BOSS_ATTACK_INTERVAL_P2))
 	for i in 3:
 		g.hero=i
 		g.start()

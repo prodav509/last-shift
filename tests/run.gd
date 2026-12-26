@@ -716,7 +716,7 @@ func check():
 	g.wave=11
 	g.spawn(4)
 	var brute=g.mobs[0]
-	brute.p=g.pos+Vector2(260,0)
+	brute.p=g.pos+Vector2(380,0)
 	brute.cd=g.BRUTE_FIRST
 	var brute_start=brute.p
 	var brute_hp=g.hp
@@ -800,7 +800,7 @@ func check():
 	g.record=0
 	g.boss10=false
 	g.hero=0
-	seed(4)
+	seed(3)
 	g.start()
 	var bosses=0
 	var last=0
@@ -829,9 +829,22 @@ func check():
 		if g.nearby_boss_chest()!=null: g.open_boss_chest(g.nearby_boss_chest())
 		if g.rest>0 and not g.boss_chests.is_empty(): goal=g.boss_chests[0]["p"]
 		elif g.rest>0 and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
+		elif g.rest>0 and not g.drops.is_empty():
+			var loot_target=g.drops[0][0]
+			for drop in g.drops:
+				if g.pos.distance_to(drop[0])<g.pos.distance_to(loot_target): loot_target=drop[0]
+			goal=loot_target
 		if g.nearby()!=null and g.coins>=g.price(): g.buy()
 		if g.pending_weapon>=0: g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
-		g.tick(0.033,g.pos.direction_to(goal))
+		var move_dir=g.pos.direction_to(goal)
+		if g.hp<g.cap*0.48:
+			var escape=Vector2.ZERO
+			for enemy in g.mobs:
+				var away=g.pos-enemy.p
+				var gap=away.length()
+				if gap>0.01 and gap<175.0: escape+=away/gap*(175.0-gap)
+			if escape.length()>0.01: move_dir=(move_dir+escape.normalized()*1.35).normalized()
+		g.tick(0.033,move_dir)
 		if only_stragglers: stalled+=1
 		else: stalled=0
 		while not g.level_choices.is_empty():

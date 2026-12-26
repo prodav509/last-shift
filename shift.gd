@@ -178,17 +178,40 @@ const BRUTE_SWEEP_RADIUS=116.0
 const BRUTE_SWEEP_HALF=1.10
 const BRUTE_SWEEP_DAMAGE=22.0
 const BRUTE_LEAD_TIME=0.9
+const BRUTE_SPEED_MULT=1.10
+const BOSS_ATTACK_INTERVAL_P1=2.052
+const BOSS_ATTACK_INTERVAL_P2=1.485
 const BACKPACK_DAMAGE=0.68
 const BACKPACK_LEVEL_DAMAGE=0.034
 const BACKPACK_INTERVAL=0.085
 const BACKPACK_RANGE=270.0
 const BACKPACK_SHOT_SPEED=520.0
+const VEST_ID="impulse_vest"
+const DRONE_ID="assistant_drone"
+const CORE_ID="warehouse_core"
+const VEST_DURATION=2.0
+const VEST_COOLDOWN=25.0
+const VEST_TRIGGER_RADIUS=155.0
+const VEST_PUSH_RADIUS=180.0
+const VEST_PUSH_DISTANCE=64.0
+const VEST_DAMAGE_REDUCTION=0.50
+const DRONE_INTERVAL=2.2
+const DRONE_RANGE=300.0
+const DRONE_DAMAGE=10.0
+const DRONE_LEVEL_DAMAGE=0.35
+const DRONE_TARGETS=3
 const HEART_NORMAL_CHANCE=0.02
 const HEART_BRUTE_CHANCE=0.03
 const HEART_NORMAL_HEAL=0.05
 const HEART_BRUTE_HEAL=0.10
 const HEART_PICKUP_RADIUS=40.0
 const SLOT_BACK=Rect2(742,432,66,60)
+const SLOT_VEST=Rect2(678,432,60,60)
+const SLOT_DRONE=Rect2(614,432,60,60)
+const RESULT_AGAIN=Rect2(214,362,252,54)
+const RESULT_HEROES=Rect2(494,362,252,54)
+const MODULE_NOTICE=Rect2(14,82,352,76)
+const MODULE_NOTICE_TIME=3.8
 const PICKUP_HEAL = 0.095
 const PICKUP_HEAL_BONUS = 0.12
 const LEVEL_HEAL = 8
@@ -271,24 +294,24 @@ const BOSS_ENERGY_DAMAGE=10.0
 const BOSS_REWARD_WEIGHTS=[0.60,0.30,0.10]
 const BACKPACK_ID="backpack_minigun"
 const BOSS_REWARD_TABLES={
-	5:["reserved_warden_1","reserved_warden_2","reserved_warden_3"],
+	5:["reserved_warden_1","reserved_warden_2",VEST_ID],
 	10:["reserved_ram_1","reserved_ram_2",BACKPACK_ID],
-	15:["reserved_summoner_1","reserved_summoner_2","reserved_summoner_3"],
-	20:["reserved_core_1","reserved_core_2","reserved_core_3"],
+	15:["reserved_summoner_1","reserved_summoner_2",DRONE_ID],
+	20:["reserved_core_1","reserved_core_2",CORE_ID],
 }
 const BOSS_REWARD_INFO={
 	BACKPACK_ID:{"name":"Рюкзак с мини-пулемётом","rarity":"ЭПИЧЕСКИЙ","badge":"СПИНА","color":Color("c77dff"),"bonus":"Автоатака по врагам   •   не занимает слот оружия"},
+	VEST_ID:{"name":"Импульсный жилет","rarity":"ЭПИЧЕСКИЙ","badge":"ЖИЛЕТ","color":Color("ffad5c"),"bonus":"Купол на 2 с раз в 25 с   •   −50% урона и отталкивание"},
+	DRONE_ID:{"name":"Дрон-помощник","rarity":"ЭПИЧЕСКИЙ","badge":"ДРОН","color":Color("66e5e0"),"bonus":"Летает рядом   •   энергетические импульсы по 3 целям"},
+	CORE_ID:{"name":"Ядро склада","rarity":"ЭПИЧЕСКИЙ","badge":"НАВСЕГДА","color":Color("ffe066"),"bonus":"Открывает «Осколок Ядра» для будущих забегов"},
 	"reserved_warden_1":{"name":"Награда Надзирателя I","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("ffbe51"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
 	"reserved_warden_2":{"name":"Награда Надзирателя II","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("ffbe51"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
-	"reserved_warden_3":{"name":"Награда Надзирателя III","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("ffbe51"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
 	"reserved_ram_1":{"name":"Награда Тарана I","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("c77dff"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
 	"reserved_ram_2":{"name":"Награда Тарана II","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("c77dff"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
 	"reserved_summoner_1":{"name":"Награда Призывателя I","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("66e5e0"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
 	"reserved_summoner_2":{"name":"Награда Призывателя II","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("66e5e0"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
-	"reserved_summoner_3":{"name":"Награда Призывателя III","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("66e5e0"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
 	"reserved_core_1":{"name":"Награда Ядра I","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("ffbe51"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
 	"reserved_core_2":{"name":"Награда Ядра II","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("ffbe51"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
-	"reserved_core_3":{"name":"Награда Ядра III","rarity":"УНИКАЛЬНАЯ","badge":"РЕЗЕРВ","color":Color("ffbe51"),"bonus":"Слот зарезервирован под уникальную награду","placeholder":true},
 }
 const LOOT_CARD_X=150.0
 const LOOT_CARD_Y=128.0
@@ -349,6 +372,17 @@ var backpack_cd=0.0
 var backpack_aim=Vector2.RIGHT
 var backpack_kick=0.0
 var backpack_alt=false
+var vest_owned=false
+var drone_owned=false
+var vest_time=0.0
+var vest_cd=0.0
+var drone_cd=0.0
+var drone_flash=0.0
+var drone_aim=Vector2.DOWN
+var core_unlocked=false
+var module_notices=[]
+var module_current={}
+var module_time=0.0
 var inventory_cursor=0
 
 func bonus(key):
@@ -387,6 +421,7 @@ func _ready():
 	workshop.read_profile(profile)
 	record = profile.get_value("stats","kills",0)
 	boss10 = bool(profile.get_value("stats","boss10",false))
+	core_unlocked = bool(profile.get_value("stats","core_unlocked",false))
 	for freq in [175,680,80,440,1100]:
 		var stream = AudioStreamWAV.new()
 		stream.mix_rate = 22050
@@ -469,6 +504,16 @@ func start():
 	heart_normal_picked=0
 	heart_brute_picked=0
 	back_item=""
+	vest_owned=false
+	drone_owned=false
+	vest_time=0.0
+	vest_cd=0.0
+	drone_cd=0.0
+	drone_flash=0.0
+	drone_aim=Vector2.DOWN
+	module_notices.clear()
+	module_current={}
+	module_time=0.0
 	backpack_cd=0.0
 	backpack_kick=0.0
 	backpack_aim=Vector2.RIGHT
@@ -631,6 +676,50 @@ func loot_alpha():
 	if loot_elapsed>LOOT_SHOW_TIME-LOOT_FADE_OUT: return clampf((LOOT_SHOW_TIME-loot_elapsed)/LOOT_FADE_OUT,0.0,1.0)
 	return 1.0
 
+func enqueue_module_notice(id,part,source):
+	module_notices.append({"id":id,"part":part,"source":source})
+	if module_current.is_empty(): next_module_notice()
+
+func next_module_notice():
+	if module_current.is_empty() and not module_notices.is_empty():
+		module_current=module_notices.pop_front()
+		module_time=0.0
+
+func update_module_notice(dt):
+	if module_current.is_empty():
+		next_module_notice()
+		return
+	module_time+=dt
+	if module_time>=MODULE_NOTICE_TIME:
+		module_current={}
+		module_time=0.0
+		next_module_notice()
+
+func module_notice_alpha():
+	if module_current.is_empty(): return 0.0
+	if module_time<0.22: return clampf(module_time/0.22,0.0,1.0)
+	if module_time>MODULE_NOTICE_TIME-0.4: return clampf((MODULE_NOTICE_TIME-module_time)/0.4,0.0,1.0)
+	return 1.0
+
+func draw_module_notice():
+	if module_current.is_empty(): return
+	var fade=module_notice_alpha()
+	if fade<=0.0: return
+	var id=int(module_current["id"]); var part=int(module_current["part"])
+	var color=workshop.COLORS[part]
+	var r=MODULE_NOTICE
+	var x=r.position.x; var y=r.position.y+(1.0-fade)*6.0
+	rect(x+3,y+4,r.size.x,r.size.y,Color(0,0,0,0.32*fade))
+	rect(x,y,r.size.x,r.size.y,Color("0b1a29",0.97*fade))
+	draw_rect(Rect2(x,y,r.size.x,r.size.y),Color(color,0.82*fade),false,2)
+	rect(x,y,4,r.size.y,Color(color,fade))
+	rect(x+8,y+8,48,48,Color("071521",fade))
+	draw_rect(Rect2(x+8,y+8,48,48),Color(color,0.5*fade),false,1)
+	workshop.badge(self,x+12,y+12,part,Color(color,0.9*fade))
+	label(x+66,y+20,"Открыт новый модуль",14,Color(GOLD,fade),0)
+	label(x+66,y+41,workshop.part_name(id,part),17,Color(WHITE,fade),0)
+	label(x+66,y+60,"%s   •   %s"%[HERO_WEAPON[id],workshop.EFFECT[part]],12,Color(color.lightened(0.25),fade),0)
+
 func finish(win):
 	pending_weapon=-1
 	mode = "won" if win else "dead"
@@ -651,6 +740,9 @@ func finish(win):
 	loot_elapsed = 0.0
 	boss_chests.clear()
 	hearts.clear()
+	module_notices.clear()
+	module_current={}
+	module_time=0.0
 	if win: unlock_mercenary()
 	bank_kills()
 	sound(4 if win else 2)
@@ -691,6 +783,9 @@ func leave_to_menu():
 	loot_elapsed = 0.0
 	boss_chests.clear()
 	hearts.clear()
+	module_notices.clear()
+	module_current={}
+	module_time=0.0
 	rail_pop = 0.0
 	rail_show = 0.0
 
@@ -745,6 +840,12 @@ func _input(e):
 			for i in 3:
 				if LEVEL_CARDS[i].has_point(e.position): resolve_weapon(i)
 			return
+		if inventory_open:
+			for i in LOOT.size():
+				if inventory_row_rect(i).has_point(e.position):
+					inventory_cursor=i
+					break
+			return
 		if mode=="menu":
 			if workshop.BUTTON.has_point(e.position):
 				open_workshop()
@@ -764,6 +865,9 @@ func _input(e):
 		elif mode=="pause" and not inventory_open:
 			if PAUSE_CONTINUE.has_point(e.position): mode="run"
 			elif PAUSE_EXIT.has_point(e.position): leave_to_menu()
+		elif mode in ["won","dead"]:
+			if RESULT_AGAIN.has_point(e.position): start()
+			elif RESULT_HEROES.has_point(e.position): mode="menu"
 
 func price():
 	return 7+8*opened
@@ -789,14 +893,25 @@ func roll_boss_reward(boss_wave,roll):
 		if roll<edge: return table[i]
 	return table[table.size()-1]
 
+func unlock_core():
+	if core_unlocked: return false
+	core_unlocked=true
+	if not test_mode:
+		profile.set_value("stats","core_unlocked",true)
+		if profile.save(save_path)!=OK: push_error("Не удалось сохранить Ядро склада")
+	return true
+
 func grant_boss_reward(id):
 	var info=BOSS_REWARD_INFO[id]
-	if id==BACKPACK_ID:
-		back_item=id
-		enqueue_loot({"type":"backpack","id":id,"name":info["name"],"color":info["color"],"rarity":info["rarity"],"badge":info["badge"],"bonus":info["bonus"]})
-	else:
-		if not boss_trophies.has(id): boss_trophies.append(id)
-		enqueue_loot({"type":"unique","id":id,"name":info["name"],"color":info["color"],"rarity":info["rarity"],"badge":info["badge"],"bonus":info["bonus"]})
+	match id:
+		BACKPACK_ID: back_item=id
+		VEST_ID: vest_owned=true
+		DRONE_ID: drone_owned=true
+		CORE_ID: unlock_core()
+		_:
+			if not boss_trophies.has(id): boss_trophies.append(id)
+	var card_type="backpack" if id==BACKPACK_ID else "unique"
+	enqueue_loot({"type":card_type,"id":id,"name":info["name"],"color":info["color"],"rarity":info["rarity"],"badge":info["badge"],"bonus":info["bonus"]})
 	sound(4)
 
 func open_boss_chest(chest):
@@ -1064,7 +1179,7 @@ func boss_tick(m,dt,v):
 	m.swept=m.attack=="sweep"
 	if not m.swept: m.pattern+=1
 	m.attack=""
-	m.cd=1.65 if m.phase==2 else 2.28
+	m.cd=BOSS_ATTACK_INTERVAL_P2 if m.phase==2 else BOSS_ATTACK_INTERVAL_P1
 
 func heart_drop_chance(kind):
 	if kind==4: return HEART_BRUTE_CHANCE
@@ -1109,6 +1224,7 @@ func threat():
 
 func hurt(n):
 	if safe>0: return
+	if vest_time>0.0: n*=1.0-VEST_DAMAGE_REDUCTION
 	var absorbed=min(shield,n)
 	shield-=absorbed
 	hp-=n-absorbed
@@ -1468,6 +1584,56 @@ func brute_tick(m,dt,v):
 	m.cd=BRUTE_COOLDOWN
 	m["batk"]=""
 
+func drone_position():
+	return pos+Vector2.RIGHT.rotated(anim_time*1.85+0.7)*47.0+Vector2(0,sin(anim_time*4.2)*4.0-3.0)
+
+func update_vest(dt):
+	if not vest_owned:
+		vest_time=0.0
+		vest_cd=0.0
+		return
+	vest_time=max(0.0,vest_time-dt)
+	vest_cd=max(0.0,vest_cd-dt)
+	if vest_time>0.0 or vest_cd>0.0: return
+	if nearest(pos,VEST_TRIGGER_RADIUS,[])==null: return
+	vest_time=VEST_DURATION
+	vest_cd=VEST_COOLDOWN
+	for m in mobs.duplicate():
+		if m.kind==3: continue
+		var rel=m.p-pos
+		var d=rel.length()
+		if d>=VEST_PUSH_RADIUS: continue
+		var dir=rel.normalized() if d>0.1 else Vector2.RIGHT
+		var weight=1.0-0.45*(d/VEST_PUSH_RADIUS)
+		if m.kind==4: weight*=0.40
+		m.p=(m.p+dir*VEST_PUSH_DISTANCE*weight).clamp(Vector2(24,75),Vector2(WORLD_W-24,WORLD_H-74))
+
+func update_drone(dt):
+	drone_flash=max(0.0,drone_flash-dt)
+	if not drone_owned:
+		drone_cd=0.0
+		return
+	drone_cd=max(0.0,drone_cd-dt)
+	var origin=drone_position()
+	var targets=[]
+	for m in mobs:
+		var distance=origin.distance_to(m.p)
+		if distance<=DRONE_RANGE: targets.append([distance,m])
+	if targets.is_empty():
+		drone_aim=Vector2.RIGHT.rotated(anim_time*1.25)
+		return
+	targets.sort_custom(func(a,b): return a[0]<b[0])
+	drone_aim=origin.direction_to(targets[0][1].p)
+	if drone_cd>0.0: return
+	drone_cd=DRONE_INTERVAL
+	drone_flash=0.36
+	var damage=DRONE_DAMAGE+DRONE_LEVEL_DAMAGE*level
+	for i in min(DRONE_TARGETS,targets.size()):
+		var victim=targets[i][1]
+		if not mobs.has(victim): continue
+		effects.append([origin,victim.p,Color("7de8ff"),0.22])
+		hit(victim,damage)
+
 func tick(dt,direction):
 	safe-=dt
 	if shield_delay>0.0:
@@ -1476,6 +1642,7 @@ func tick(dt,direction):
 		shield=min(shield_max(),shield+shield_max()/SHIELD_REFILL_TIME*dt)
 	note_time-=dt
 	update_loot(dt)
+	update_module_notice(dt)
 	workshop.show_rewards(self)
 	rail_pop=max(0.0,rail_pop-dt)
 	rail_show=max(0.0,rail_show-dt)
@@ -1518,12 +1685,14 @@ func tick(dt,direction):
 			spawn_cd=wave_spawn_delay()
 			if mobs.size()>21: spawn_cd+=min(0.50,(mobs.size()-21)*0.045)
 	var fired=combat(dt)
+	update_vest(dt)
+	update_drone(dt)
 	update_stance(dt,fired)
 	for m in mobs.duplicate():
 		m.flash-=dt
 		var d=pos.distance_to(m.p)
 		var v=[75,123,52,70,40][m.kind]+wave_speed_bonus(wave)
-		if m.kind==4: v=40.0+wave*2.6+max(0,wave-10)*11.0
+		if m.kind==4: v=(40.0+wave*2.6+max(0,wave-10)*11.0)*BRUTE_SPEED_MULT
 		if is_chilled(m): v*=(0.68-0.04*bonus("slow"))*(1+0.035*threat())
 		if m.kind==3:
 			boss_tick(m,dt,v)
@@ -1582,7 +1751,7 @@ func tick(dt,direction):
 			sound(1)
 	var radius=pickup_radius()
 	for drop in drops.duplicate():
-		if pos.distance_to(drop[0])<radius or (left==0 and mobs.is_empty()):
+		if pos.distance_to(drop[0])<radius:
 			drop[0]=drop[0].move_toward(pos,dt*570)
 			if pos.distance_to(drop[0])<16:
 				drops.erase(drop)
@@ -1606,7 +1775,7 @@ func tick(dt,direction):
 				if pending_choices>0:
 					open_level_choice()
 					return
-	if left==0 and mobs.is_empty() and drops.is_empty():
+	if left==0 and mobs.is_empty():
 		if not boss_chests.is_empty():
 			rest=5
 		elif wave==MAX_WAVES: finish(true)
@@ -2022,6 +2191,57 @@ func draw_empty_back_slot(p,s,fade=1.0):
 	for side in [-1,1]:
 		draw_arc(p+Vector2(side*4.0,0.1)*s,1.9*s,-1.15 if side<0 else 1.99,1.15 if side<0 else 4.29,12,Color(light,0.65*fade),0.38*s)
 
+func draw_vest_model(p,s,fade=1.0):
+	var ink=Color(DARK,fade); var cloth=Color("ff9f5a",fade); var hi=Color("ffd7a1",fade)
+	var belt=Color("40385a",fade); var energy=Color("68f0ff",fade)
+	# Плечевые ремни и бронепластины жилета.
+	for side in [-1,1]:
+		draw_colored_polygon(PackedVector2Array([p+Vector2(side*8,-8)*s,p+Vector2(side*3,-8)*s,p+Vector2(side*4,1)*s,p+Vector2(side*10,2)*s]),ink)
+		draw_colored_polygon(PackedVector2Array([p+Vector2(side*7,-7)*s,p+Vector2(side*4,-7)*s,p+Vector2(side*5,-1)*s,p+Vector2(side*9,0)*s]),cloth)
+	draw_colored_polygon(PackedVector2Array([p+Vector2(-8,-6)*s,p+Vector2(8,-6)*s,p+Vector2(10,3)*s,p+Vector2(7,8)*s,p+Vector2(-7,8)*s,p+Vector2(-10,3)*s]),ink)
+	draw_colored_polygon(PackedVector2Array([p+Vector2(-7,-5)*s,p+Vector2(7,-5)*s,p+Vector2(8.5,3)*s,p+Vector2(6,7)*s,p+Vector2(-6,7)*s,p+Vector2(-8.5,3)*s]),cloth)
+	draw_colored_polygon(PackedVector2Array([p+Vector2(-3,-5)*s,p+Vector2(3,-5)*s,p+Vector2(0,-1)*s]),ink)
+	for side in [-1,1]:
+		rect(p.x+side*6.1*s-1.2*s,p.y-3.0*s,2.4*s,7*s,hi)
+	rect(p.x-7*s,p.y+5*s,14*s,2*s,belt)
+	rect(p.x-1.5*s,p.y-2.5*s,3*s,3*s,energy)
+	draw_circle(p+Vector2(0,0.1*s),2.8*s,Color(energy,0.25*fade))
+	draw_arc(p+Vector2(0,0.1*s),2.1*s,0,TAU,16,energy,0.8*s)
+	draw_circle(p+Vector2(0,0.1*s),1.0*s,WHITE)
+
+func draw_drone_model(p,s,aim=Vector2.RIGHT,fade=1.0):
+	var ink=Color(DARK,fade); var steel=Color("7f9bb5",fade); var glowc=Color("66e5e0",fade); var white=Color(WHITE,fade)
+	var dir=aim.normalized() if aim.length_squared()>0.01 else Vector2.RIGHT
+	var side=Vector2(-dir.y,dir.x)
+	for sgn in [-1,1]:
+		var rotor=p+side*sgn*10.2*s-dir*1.0*s
+		draw_circle(rotor,4.3*s,ink)
+		draw_circle(rotor,3.2*s,Color("315b70",fade))
+		draw_arc(rotor,3.0*s,0,TAU,16,glowc,1.0*s)
+		draw_line(rotor-side*4*s,rotor+side*4*s,Color(glowc,0.55*fade),0.9*s)
+		draw_line(p+side*sgn*4.5*s-dir*1.4*s,rotor,Color(steel,fade),2.0*s)
+	draw_colored_polygon(PackedVector2Array([p+dir*9*s,p+dir*2*s+side*5*s,p-dir*5*s+side*4*s,p-dir*7*s,p-dir*5*s-side*4*s,p+dir*2*s-side*5*s]),ink)
+	draw_colored_polygon(PackedVector2Array([p+dir*7*s,p+dir*1.5*s+side*3.8*s,p-dir*4*s+side*3*s,p-dir*5.5*s,p-dir*4*s-side*3*s,p+dir*1.5*s-side*3.8*s]),steel)
+	draw_circle(p+dir*1.0*s,3.4*s,ink)
+	draw_circle(p+dir*1.0*s,2.6*s,Color("284f6b",fade))
+	draw_circle(p+dir*2.7*s,1.45*s,glowc)
+	draw_circle(p+dir*3.1*s,0.65*s,white)
+	draw_line(p-dir*5.0*s,p-dir*8.0*s,ink,2.2*s)
+	draw_circle(p-dir*8.3*s,1.25*s,Color("ffbe51",fade))
+
+func draw_core_model(p,s,fade=1.0):
+	var gold=Color("ffe066",fade); var cyan=Color("7de8ff",fade); var ink=Color(DARK,fade)
+	draw_circle(p,11*s,Color(gold,0.10*fade))
+	draw_arc(p,10*s,0,TAU,6,Color(gold,0.48*fade),1.0*s)
+	draw_colored_polygon(PackedVector2Array([p+Vector2(0,-8.5)*s,p+Vector2(7,-4.5)*s,p+Vector2(7,4.5)*s,p+Vector2(0,8.5)*s,p+Vector2(-7,4.5)*s,p+Vector2(-7,-4.5)*s]),ink)
+	draw_colored_polygon(PackedVector2Array([p+Vector2(0,-6.5)*s,p+Vector2(5.2,-3.4)*s,p+Vector2(5.2,3.4)*s,p+Vector2(0,6.5)*s,p+Vector2(-5.2,3.4)*s,p+Vector2(-5.2,-3.4)*s]),Color("356486",fade))
+	draw_arc(p,4.0*s,0,TAU,16,gold,1.1*s)
+	draw_circle(p,2.2*s,cyan)
+	draw_circle(p+Vector2(-0.6,-0.7)*s,0.9*s,Color(WHITE,fade))
+	for i in 4:
+		var d=Vector2.RIGHT.rotated(i*PI/2+clock*0.6)
+		draw_line(p+d*8.5*s,p+d*11*s,gold,1.0*s)
+
 func draw_backpack_model(p,s,aim=Vector2.RIGHT,fade=1.0):
 	var ink=Color(DARK,fade)
 	var shell=Color("49358f",fade)
@@ -2121,6 +2341,17 @@ func arena_world():
 		for i in 1+bonus("blade"):
 			var blade=pos+Vector2.RIGHT.rotated(saw_angle+i*TAU/(1+bonus("blade")))*60
 			draw_saw(blade,saw_angle*2.4)
+	if vest_owned and vest_time>0.0:
+		var dome_alpha=clampf(vest_time/0.35,0.0,1.0)*clampf((VEST_DURATION-vest_time)/0.12+0.35,0.0,1.0)
+		var dome_r=VEST_PUSH_RADIUS+sin(anim_time*8.0)*2.5
+		draw_circle(pos,dome_r,Color("ffbe51",0.055*dome_alpha))
+		draw_circle(pos,dome_r*0.90,Color("66e5e0",0.035*dome_alpha))
+		draw_arc(pos,dome_r,0,TAU,72,Color("ffd166",0.78*dome_alpha),3.2)
+		draw_arc(pos,dome_r-5.5,0,TAU,72,Color("66e5e0",0.38*dome_alpha),1.4)
+		for k in 6:
+			var a=clock*0.55+k*TAU/6.0
+			draw_line(pos+Vector2.RIGHT.rotated(a)*(dome_r*0.30),pos+Vector2.RIGHT.rotated(a)*dome_r,Color("7de8ff",0.20*dome_alpha),1.8)
+			draw_circle(pos+Vector2.RIGHT.rotated(a)*dome_r,3.8,Color("ffe7a3",0.65*dome_alpha))
 	for m in mobs: monster(m)
 	for beam in beams:
 		var fade=clamp(beam.t/beam.max,0.0,1.0)
@@ -2168,6 +2399,13 @@ func arena_world():
 	for f in effects:
 		if f[0]==f[1]:
 			draw_arc(f[0],70 if f[2]==RED else ice_radius(),0,TAU,64,f[2],5)
+		elif f[2]==Color("7de8ff"):
+			var pulse_fade=clampf(f[3]/0.22,0.0,1.0)
+			draw_line(f[0],f[1],Color("66e5e0",0.28*pulse_fade),7.0)
+			draw_line(f[0],f[1],Color("7de8ff",0.95*pulse_fade),2.8)
+			draw_line(f[0],f[1],Color(WHITE,0.85*pulse_fade),1.0)
+			draw_circle(f[0],4.0*pulse_fade,Color("d7fbff",pulse_fade))
+			draw_arc(f[1],9.0+10.0*(1.0-pulse_fade),0,TAU,20,Color("7de8ff",pulse_fade),2.0)
 		elif f[2]==CYAN:
 			var mid=f[0].lerp(f[1],0.5)+Vector2(8,-9)
 			draw_polyline(PackedVector2Array([f[0],mid,mid+Vector2(-16,18),f[1]]),CYAN,3)
@@ -2214,6 +2452,16 @@ func arena_world():
 	worker(body,3)
 	if back_item==BACKPACK_ID and upper_facing.y<0: draw_backpack_model(body+Vector2(0,8),2.3,backpack_aim)
 	if not behind: draw_held_weapon(grip,ang,held_id)
+	if drone_owned:
+		var dp=drone_position()
+		glow(dp,26,Color("66e5e0"))
+		draw_drone_model(dp,1.35,drone_aim,1.0)
+		if drone_flash>0.0:
+			draw_arc(dp,12+drone_flash*24,0,TAU,24,Color("c8fbff",clampf(drone_flash/0.36,0.0,1.0)),1.6)
+	if core_unlocked:
+		var cp=pos+Vector2.RIGHT.rotated(-anim_time*0.92+2.2)*34.0+Vector2(0,sin(anim_time*3.1)*3.0-4.0)
+		glow(cp,24,Color("ffe066"))
+		draw_core_model(cp,0.82,1.0)
 
 	var boss_chest=nearby_boss_chest()
 	if boss_chest!=null:
@@ -2246,8 +2494,11 @@ func loot_card_rect():
 		Rect2(16.0,upper,LOOT_CARD_W,LOOT_CARD_H),Rect2(284.0,upper,LOOT_CARD_W,LOOT_CARD_H),
 		Rect2(LOOT_CARD_X,lower,LOOT_CARD_W,LOOT_CARD_H),
 		Rect2(16.0,lower,LOOT_CARD_W,LOOT_CARD_H),Rect2(284.0,lower,LOOT_CARD_W,LOOT_CARD_H),
+		Rect2(LOOT_CARD_X,170.0,LOOT_CARD_W,LOOT_CARD_H),
+		Rect2(16.0,170.0,LOOT_CARD_W,LOOT_CARD_H),Rect2(284.0,170.0,LOOT_CARD_W,LOOT_CARD_H),
 	]
 	var occupied=[]
+	if not module_current.is_empty(): occupied.append(MODULE_NOTICE)
 	var hero_screen=(pos-cam)*ZOOM
 	occupied.append(Rect2(hero_screen-Vector2(24,24),Vector2(48,48)))
 	for m in mobs:
@@ -2289,11 +2540,16 @@ func draw_loot_notice():
 		draw_backpack_model(Vector2(ix+31,iy+27),1.5,Vector2.RIGHT,fade)
 	elif loot_current["type"]=="unique":
 		var c=Vector2(ix+30,iy+23)
-		draw_circle(c,17,Color(DARK,fade))
-		draw_circle(c,14,Color(loot_current["color"],0.28*fade))
-		draw_arc(c,14,0,TAU,24,Color(loot_current["color"],fade),2.0)
-		draw_colored_polygon(PackedVector2Array([c+Vector2(0,-10),c+Vector2(3,-3),c+Vector2(10,0),c+Vector2(3,3),c+Vector2(0,10),c+Vector2(-3,3),c+Vector2(-10,0),c+Vector2(-3,-3)]),Color(loot_current["color"],fade))
-		draw_circle(c,2.5,Color(WHITE,fade))
+		var uid=loot_current.get("id","")
+		if uid==VEST_ID: draw_vest_model(c+Vector2(0,1),1.42,fade)
+		elif uid==DRONE_ID: draw_drone_model(c,1.0,Vector2.RIGHT,fade)
+		elif uid==CORE_ID: draw_core_model(c,1.05,fade)
+		else:
+			draw_circle(c,17,Color(DARK,fade))
+			draw_circle(c,14,Color(loot_current["color"],0.28*fade))
+			draw_arc(c,14,0,TAU,24,Color(loot_current["color"],fade),2.0)
+			draw_colored_polygon(PackedVector2Array([c+Vector2(0,-10),c+Vector2(3,-3),c+Vector2(10,0),c+Vector2(3,3),c+Vector2(0,10),c+Vector2(-3,3),c+Vector2(-10,0),c+Vector2(-3,-3)]),Color(loot_current["color"],fade))
+			draw_circle(c,2.5,Color(WHITE,fade))
 	else:
 		draw_item_icon(loot_current["id"],Vector2(ix+30,iy+23),false,fade)
 	label(x+82,y+24,loot_current["name"],20,Color(color,fade),0)
@@ -2337,9 +2593,10 @@ func arena_hud():
 	if note_time>0:
 		rect(0,500,960,40,DARK)
 		label(480,526,notice,16,note_color,0.5)
-	if gear[1] and gear[2]: label(31,94,"ЛЕДЯНАЯ БУРЯ",14,CYAN)
+	if gear[1] and gear[2]: label(31,176 if not module_current.is_empty() else 94,"ЛЕДЯНАЯ БУРЯ",14,CYAN)
 	weapon_slots()
 	draw_loot_notice()
+	draw_module_notice()
 
 func draw_item_icon(i,p,dim,fade=1.0,size_px=44.0):
 	var size=Vector2.ONE*size_px
@@ -2479,6 +2736,20 @@ func weapon_slots():
 		draw_polyline(PackedVector2Array([c+Vector2(0,-13),c+Vector2(11,0),c+Vector2(0,13),c+Vector2(-11,0),c+Vector2(0,-13)]),bc,1.5)
 	else:
 		draw_empty_back_slot(back.get_center()+Vector2(0,5),1.55)
+	if vest_owned:
+		var vr=SLOT_VEST
+		var vc=Color("ffad5c") if vest_time<=0.0 else Color("ffd27a")
+		draw_rect(vr,Color("1b1c2a")); draw_rect(vr,vc,false,2)
+		if vest_time>0.0: glow(vr.get_center(),44,vc)
+		label(vr.get_center().x,vr.position.y+11,"ЖИЛЕТ",9,vc,0.5)
+		draw_vest_model(vr.get_center()+Vector2(0,7),1.45,1.0)
+	if drone_owned:
+		var dr=SLOT_DRONE
+		var dc=Color("66e5e0")
+		draw_rect(dr,Color("102331")); draw_rect(dr,dc,false,2)
+		if drone_flash>0.0: glow(dr.get_center(),44,Color("7de8ff"))
+		label(dr.get_center().x,dr.position.y+11,"ДРОН",9,dc,0.5)
+		draw_drone_model(dr.get_center()+Vector2(0,8),1.2,Vector2.RIGHT,1.0)
 
 func gun_stats(id,rank):
 	var interval=weapon_interval(id,attack_pace())
@@ -2559,10 +2830,11 @@ func item_category(i):
 	return "ПАССИВНЫЙ АКСЕССУАР"
 
 func stat_text(v,unit):
-	var s=num(v,1 if unit in ["%","pp","px"] else 2)
+	var s=num(v,1 if unit in ["%","pp","px","radius"] else 2)
 	if unit=="%": return s+"%"
 	if unit=="pp": return s+" п.п."
 	if unit=="px": return ("+" if v>0.0 else "")+s+" px/с"
+	if unit=="radius": return ("+" if v>0.0 else "")+s+" px"
 	if unit=="hp": return ("+" if v>0.0 else "")+s+" ОЗ"
 	return s
 
@@ -2573,18 +2845,18 @@ func item_stat_rows(i):
 		rows.append({"label":label,"base":base,"current":current,"gain":current-base,"unit":unit})
 	match i:
 		0:
-			add.call("Радиус подбора",16.0,float(pickup_radius()-78),"px")
+			add.call("Радиус подбора",16.0,float(pickup_radius()-78),"radius")
 			add.call("Монеты и опыт",0.0,10.0*bonus("extra"),"%")
 		1:
-			add.call("Радиус замедления",108.0,ice_radius(),"px")
+			add.call("Радиус замедления",108.0,ice_radius(),"radius")
 			add.call("Урон льда",11.25,8.0+3.25*n+8.0*bonus("ice_damage"),"")
 			add.call("Крит льда",0.0,5.0*bonus("ice_crit"),"pp")
 			add.call("Замедление",32.0,32.0+4.0*bonus("slow"),"%")
 		2:
 			add.call("Урон молнии",13.7,9.0+4.7*n+8.0*bonus("volt"),"")
 			add.call("Целей",3.0,2.0+n+bonus("links"),"")
-			add.call("Первая цель",255.0,255.0+25.0*bonus("reach"),"px")
-			add.call("Переход",150.0,150.0+25.0*bonus("reach"),"px")
+			add.call("Первая цель",255.0,255.0+25.0*bonus("reach"),"radius")
+			add.call("Переход",150.0,150.0+25.0*bonus("reach"),"radius")
 		3:
 			add.call("Темп атак",11.0,(11.0+2.0*bonus("amplify"))*n+8.0*bonus("haste"),"%")
 			add.call("Темп появления врагов",16.0,16.0*n,"%")
@@ -2610,6 +2882,9 @@ func item_stat_rows(i):
 		_:
 			add.call("Ёмкость щита",8.0,float(shield_max()),"hp")
 	return rows
+
+func inventory_row_rect(i):
+	return Rect2(58.0,112.0+i*36.5,322.0,35.0)
 
 func inventory():
 	var px=36.0
@@ -2869,7 +3144,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.8.1",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.8.2",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)
@@ -2878,9 +3153,58 @@ func menu():
 	var ready=hero_unlocked(hero)
 	rect(58,434,395,44,GOLD if ready else GREY)
 	label(255,464,"НАЧАТЬ СМЕНУ     [ ENTER ]" if ready else "ПЕРСОНАЖ ЗАКРЫТ",20,DARK,0.5)
-	pause_button(workshop.BUTTON,"[ U ]   МАСТЕРСКАЯ   •   %d/15"%(workshop.count_parts(0)+workshop.count_parts(1)+workshop.count_parts(2)),CYAN)
+	pause_button(workshop.BUTTON,"МАСТЕРСКАЯ   •   %d/15"%(workshop.count_parts(0)+workshop.count_parts(1)+workshop.count_parts(2)),CYAN)
 	label(59,501,"WASD Ходьба   E Ящик   T Инвентарь   M Звук "+("−" if mute else "+"),15,GREY)
 	label(59,524,"Убийств   %d     /     Плазма 8%%   •   Рельсотрон 3%%"%record,15,CYAN)
+	if core_unlocked: label(922,524,"ОСКОЛОК ЯДРА   •   ОТКРЫТ",13,GOLD,1)
+
+func result_button(r,text,tint,filled=false):
+	var hover=r.has_point(get_local_mouse_position())
+	var x=r.position.x; var y=r.position.y; var w=r.size.x; var h=r.size.y
+	rect(x+3,y+4,w,h,Color(0,0,0,0.35))
+	var base=Color(tint,0.94 if filled else (0.24 if hover else 0.12))
+	rect(x,y,w,h,base if filled else Color("10283a").lerp(Color(tint,1.0),0.10 if hover else 0.02))
+	draw_rect(r,Color(tint,1.0 if hover or filled else 0.68),false,2)
+	rect(x,y,w,3,Color(tint,1.0 if hover or filled else 0.55))
+	label(x+w/2.0,y+h/2.0+8,text,22,DARK if filled else WHITE.lerp(tint,0.22 if hover else 0.0),0.5)
+
+func draw_result_screen(win):
+	var tint=GOLD if win else RED
+	var partner=CYAN if win else Color("ff9b6a")
+	rect(0,0,960,540,Color("07111b"))
+	for i in 20:
+		rect(i*50-10,0,24,540,Color(partner,0.025 if i%2==0 else 0.012))
+	for i in 7:
+		draw_line(Vector2(250+i*77,0),Vector2(90+i*142,540),Color(partner,0.065),2.0)
+	draw_circle(Vector2(480,238),340,Color(tint,0.035))
+	draw_circle(Vector2(480,238),244,Color(partner,0.035))
+	for i in 36:
+		var px=fmod(71.0*i+19*i*i,960.0)
+		var py=fmod(43.0*i+29*i*i+clock*8.0*(1.0 if i%2==0 else -0.6),540.0)
+		rect(px,py,2.6 if i%3 else 4.0,2.6 if i%3 else 4.0,Color(tint,0.18+0.18*(i%4)/3.0))
+	var panel=Rect2(142,72,676,416)
+	rect(panel.position.x+5,panel.position.y+7,panel.size.x,panel.size.y,Color(0,0,0,0.34))
+	draw_rect(panel,Color("0c1c2b"))
+	draw_rect(panel,Color(tint,0.75),false,2)
+	rect(panel.position.x,panel.position.y,panel.size.x,5,tint)
+	rect(panel.position.x+28,panel.position.y+5,70,2,partner)
+	rect(panel.end.x-99,panel.position.y+5,70,2,partner)
+	label(480,107,"СКЛАД 07   /   ИТОГИ СМЕНЫ",13,Color(partner.lightened(0.25),0.95),0.5)
+	label(480,163,"РАССВЕТ" if win else "СМЕНА ПРОВАЛЕНА",48,tint.lightened(0.20),0.5)
+	label(480,195,"Все %d волн пройдены. Склад остался под контролем."%MAX_WAVES if win else "Смена прервана на %d-й волне. Следующая попытка будет сильнее."%wave,15,Color("d4e1ea"),0.5)
+	rect(200,220,560,1,Color(tint,0.34))
+	draw_circle(Vector2(480,220),4,tint)
+	var stats=[["ВОЛНА","%d / %d"%[wave,MAX_WAVES]],["УБИЙСТВ","%d"%kills],["УРОВЕНЬ","%d"%level],["ВСЕГО УБИЙСТВ","%d"%record]]
+	for i in stats.size():
+		var sx=174.0+i*156.0
+		rect(sx,241,144,82,Color("112a3d"))
+		draw_rect(Rect2(sx,241,144,82),Color(tint if i==0 else partner,0.38),false,1)
+		rect(sx,241,144,2,Color(tint if i==0 else partner,0.72))
+		label(sx+72,260,stats[i][0],11,Color("8faabd"),0.5)
+		label(sx+72,294,stats[i][1],26,tint.lightened(0.22) if i==0 else WHITE,0.5)
+	result_button(RESULT_AGAIN,"Ещё раз",tint,true)
+	result_button(RESULT_HEROES,"Выбор героя",partner)
+	label(480,450,"Результат записан в профиль",12,tint.lightened(0.25),0.5)
 
 func _draw():
 	if mode=="workshop":
@@ -2909,8 +3233,7 @@ func _draw():
 		label(480,256,"Волна %d     /     Убийств %d     /     Уровень %d"%[wave,kills,level],20,WHITE,0.5)
 		if mode=="pause":
 			label(480,302,"WASD   Движение     •     E   Купить лут     •     T   Инвентарь     •     M   Звук",16,GREY,0.5)
-			pause_button(PAUSE_CONTINUE,"ESC   Продолжить",CYAN)
-			pause_button(PAUSE_EXIT,"Q   В главное меню",GOLD)
+			pause_button(PAUSE_CONTINUE,"Продолжить",CYAN)
+			pause_button(PAUSE_EXIT,"Выйти в меню",GOLD)
 		else:
-			label(480,300,"Всего убийств   %d     /     Персонажей открыто   %d из 3"%[record,unlocked_heroes()],17,GREY,0.5)
-			label(480,352,"R   Ещё раз        ENTER   Выбор героя",20,CYAN,0.5)
+			draw_result_screen(mode=="won")

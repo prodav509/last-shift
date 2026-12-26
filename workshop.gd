@@ -115,12 +115,11 @@ func box_reward(g):
 		unlock(g,missing[rng.randi_range(0,missing.size()-1)],"ЯЩИК")
 
 func show_rewards(g):
-	if rewards.is_empty() or not g.loot_current.is_empty() or g.pending_weapon>=0: return
+	if rewards.is_empty(): return
 	var entry=rewards.pop_front()
 	var id=entry[0]
 	var part=entry[1]
-	g.enqueue_loot({"type":"weapon","id":id,"name":part_name(id,part),"color":COLORS[part],
-		"rarity":entry[2],"badge":"НАВСЕГДА","bonus":g.HERO_WEAPON[id]+"   •   "+EFFECT[part]+"   •   Установка в мастерской"})
+	g.enqueue_module_notice(id,part,entry[2])
 
 func rate(id):
 	return 1.0+(0.08 if installed(id,0) else 0.0)+(0.14 if installed(id,4) else 0.0)

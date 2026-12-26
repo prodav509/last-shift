@@ -1,5 +1,5 @@
 extends SceneTree
-const SEEDS=[1,2,3,4,5,7,11,42]
+const SEEDS=[1,2,3,4,5,7,11,13,17,21,42,77,101,123,202,314,555,808,900,1001]
 const RECORD=[0,150,300]
 const NO_RAIL_BUILDS=[
 	{"name":"Крио-шторм","gear":[0,20,20,20,0,20,16,0,0,16]},
@@ -74,12 +74,27 @@ func simulate(g,index,seed_value,mode,preset=[]):
 			goal=quarry.p
 		if g.nearby_boss_chest()!=null: g.open_boss_chest(g.nearby_boss_chest())
 		if g.rest>0 and not g.boss_chests.is_empty(): goal=g.boss_chests[0]["p"]
+		elif g.rest>0 and not g.drops.is_empty():
+			var loot_target=g.drops[0][0]
+			for drop in g.drops:
+				if g.pos.distance_to(drop[0])<g.pos.distance_to(loot_target): loot_target=drop[0]
+			goal=loot_target
 		if upgrading:
 			if g.rest>0 and g.boss_chests.is_empty() and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
 			if g.nearby()!=null and g.coins>=g.price(): g.buy()
 			if g.pending_weapon>=0:
 				g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
-		g.tick(0.033,g.pos.direction_to(goal))
+		var move_dir=g.pos.direction_to(goal)
+		# Живой игрок при опасном запасе здоровья отступает от ближайшей стаи,
+		# а не продолжает вслепую нарезать круг.
+		if upgrading and g.hp<g.cap*0.48:
+			var escape=Vector2.ZERO
+			for enemy in g.mobs:
+				var away=g.pos-enemy.p
+				var gap=away.length()
+				if gap>0.01 and gap<175.0: escape+=away/gap*(175.0-gap)
+			if escape.length()>0.01: move_dir=(move_dir+escape.normalized()*1.35).normalized()
+		g.tick(0.033,move_dir)
 		if only_stragglers: stalled+=1
 		else: stalled=0
 		if boss_track>0:
@@ -137,8 +152,8 @@ func run():
 			var r=await simulate(g,index,s,"bare")
 			worst=max(worst,r.wave)
 			if not r.won and r.wave<g.MAX_WAVES: lost+=1
-		print("  %-9s: провалено %d/8, максимальная волна %d"%[g.HERO[index],lost,worst])
-		if lost!=8: ok=false
+		print("  %-9s: провалено %d/%d, максимальная волна %d"%[g.HERO[index],lost,SEEDS.size(),worst])
+		if lost!=SEEDS.size(): ok=false
 	print("2. ШТАТНАЯ ПРОКАЧКА: ящики, выбор при уровне, естественный шанс рельсотрона 3%")
 	var natural_wins=0
 	var natural_total=0
