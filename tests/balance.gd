@@ -106,6 +106,7 @@ func print_result(name,label,r):
 	print("  %-9s %-32s %-5s волна %2d | убийств %3d | боссов %d | ур. %2d | HP %6.1f/%3d | мин %5.1f | на 100%% %4.0f%% | ниже 50%% %4.1f%% | %.0f с | живых макс %2d, сред %4.1f"%[name,label,r.mode,r.wave,r.kills,r.bosses,r.level,r.hp,r.cap,r.min_hp,r.full*100.0,r.low*100.0,r.time,r.max_alive,r.avg_alive])
 func run():
 	var g=load("res://warehouse.tscn").instantiate()
+	g.save_path="user://unused_test_profile.cfg"
 	root.add_child(g)
 	var ok=true
 	var boss_cleared={5:0,10:0,15:0,20:0}

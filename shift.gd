@@ -1,5 +1,7 @@
 extends Node2D
 
+var workshop=preload("res://workshop.gd").new()
+
 const LOOT = ["Магнит","Кристалл","Катушка","Часы","Пила","Аптечка","Турбина","Лазер","Импульсный модуль"]
 const DESC = ["Дальше притягивает монеты и опыт","Замедляет врагов в синем круге","Цепная молния бьёт несколько целей","Чаще атаки и появление врагов","Режет врагов вблизи","Золото лечит. От 85% ОЗ эффект вдвое слабее","Повышает скорость движения","Модуль рельсотрона: +5,58 урона за уровень","Модуль рельсотрона: короче перезарядка"]
 const HERO = ["Охранник","Грузчик","Наёмник"]
@@ -316,6 +318,7 @@ func _ready():
 	for key in ITEM_ART: icons.append(art_texture(key))
 	cargo_art=art_texture("cargo")
 	profile.load(save_path)
+	workshop.read_profile(profile)
 	record = profile.get_value("stats","kills",0)
 	boss10 = bool(profile.get_value("stats","boss10",false))
 	for freq in [175,680,80,440,1100]:
@@ -352,6 +355,7 @@ func unlocked_heroes():
 func start():
 	if not hero_unlocked(hero): return
 	mode = "run"
+	workshop.rewards.clear()
 	inventory_open = false
 	bullets.clear()
 	beams.clear()
@@ -483,7 +487,7 @@ func loot_item_bonus(item,rank):
 
 func weapon_loot_bonus(id,old_rank,new_rank,is_new):
 	if is_new:
-		var interval=[PISTOL_CD,SHOTGUN_CD,RIFLE_CD,RAIL_CD/rail_speed(),0.88][id]/attack_pace()
+		var interval=weapon_interval(id,attack_pace())
 		return "Урон %s   •   Интервал %s с   •   Дальность %d"%[num(weapon_damage(id,new_rank),1),num(interval,2),[280,205,310,440,335][id]]
 	var gain=weapon_damage(id,new_rank)-weapon_damage(id,old_rank)
 	var text="Урон +%s за выстрел   •   Уровень оружия %d → %d"%[num(gain,2),old_rank,new_rank]
@@ -517,6 +521,7 @@ func loot_alpha():
 	return 1.0
 
 func finish(win):
+	pending_weapon=-1
 	mode = "won" if win else "dead"
 	inventory_open = false
 	bullets.clear()
@@ -577,7 +582,15 @@ func leave_to_menu():
 func _notification(what):
 	if what==NOTIFICATION_APPLICATION_FOCUS_OUT and mode=="run" and level_choices.is_empty(): mode="pause"
 
+func open_workshop():
+	workshop.gun=hero
+	workshop.cursor=0
+	mode="workshop"
+
 func _input(e):
+	if mode=="workshop":
+		workshop.input(self,e)
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k = e.physical_keycode
 		if k==KEY_M: mute = not mute
@@ -587,6 +600,7 @@ func _input(e):
 			elif k in [KEY_ESCAPE,KEY_3,KEY_KP_3]: resolve_weapon(2)
 			return
 		if mode=="menu":
+			if k==KEY_U: open_workshop()
 			if k in [KEY_LEFT,KEY_A]: hero=(hero+2)%3
 			if k in [KEY_RIGHT,KEY_D]: hero=(hero+1)%3
 			if k in [KEY_ENTER,KEY_SPACE]: start()
@@ -610,6 +624,9 @@ func _input(e):
 				if LEVEL_CARDS[i].has_point(e.position): resolve_weapon(i)
 			return
 		if mode=="menu":
+			if workshop.BUTTON.has_point(e.position):
+				open_workshop()
+				return
 			if MENU_START.has_point(e.position):
 				start()
 				return
@@ -698,6 +715,7 @@ func buy():
 	boxes.erase(p)
 	coins-=cost
 	opened+=1
+	workshop.box_reward(self)
 	var id=box_weapon(randf())
 	if id>=0:
 		offer_weapon(id)
@@ -808,6 +826,8 @@ func attack_zones(m):
 		zones.append(Rect2(p+offset-Vector2(48,48),Vector2(96,96)))
 	return zones
 
+const SWEEP_RADIUS=112
+const SWEEP_DELAY=0.65
 func boss_tick(m,dt,v):
 	if wave==20 and m.phase==1 and m.life<=m.max*0.5:
 		m.phase=2
@@ -822,6 +842,10 @@ func boss_tick(m,dt,v):
 		if Geometry2D.get_closest_point_to_segment(pos,origin,m.p).distance_to(pos)<34: hurt(boss_damage(32))
 		if m.p==m.aim: m.dash=false
 		return
+	if wave==5 and m.attack=="" and m.cd>0.95 and not m.get("swept",false) and pos.distance_to(m.p)<100:
+		m.attack="sweep"
+		m.aim=m.p
+		m.cd=SWEEP_DELAY
 	m.cd-=dt
 	if m.cd>0.95:
 		m.p=m.p.move_toward(pos,dt*min(v,245))
@@ -837,9 +861,12 @@ func boss_tick(m,dt,v):
 			if dir==Vector2.ZERO: dir=Vector2.RIGHT
 			m.aim=(m.p+dir*min(720,m.p.distance_to(pos)+50)).clamp(Vector2(30,80),Vector2(WORLD_W-30,WORLD_H-75))
 	if m.cd>0:
-		if m.attack not in ["dash","fan"]: m.p=m.p.move_toward(pos,dt*v*0.65)
+		if m.attack not in ["dash","fan","sweep"]: m.p=m.p.move_toward(pos,dt*v*0.65)
 		return
 	match m.attack:
+		"sweep":
+			if pos.distance_to(m.p)<SWEEP_RADIUS: hurt(boss_damage(25))
+			bursts.append({"p":m.p,"r":SWEEP_RADIUS,"t":0.32,"max":0.32})
 		"slam":
 			if pos.distance_to(m.aim)<70: hurt(boss_damage(28))
 			effects.append([m.aim,m.aim,RED,0.3])
@@ -857,9 +884,10 @@ func boss_tick(m,dt,v):
 			energy_wave(m)
 		"pulse": energy_wave(m)
 	if m.phase==2 and m.attack=="dash": energy_wave(m)
-	m.pattern+=1
+	m.swept=m.attack=="sweep"
+	if not m.swept: m.pattern+=1
 	m.attack=""
-	m.cd=2.0 if m.phase==2 else 2.75
+	m.cd=1.8 if m.phase==2 else 2.48
 
 func hit(m,damage):
 	m.life-=damage
@@ -869,6 +897,9 @@ func hit(m,damage):
 	if m.life<=0:
 		mobs.erase(m)
 		kills+=1
+		if kills==100: workshop.unlock(self,0,"ДОСТИЖЕНИЕ")
+		if m.kind==3 and wave in [5,10,15]:
+			workshop.unlock(self,1+int(wave/5),"ДОСТИЖЕНИЕ")
 		if m.kind==3 and wave==10: unlock_mercenary()
 		var center=m.p.clamp(Vector2(36,85),Vector2(WORLD_W-36,WORLD_H-86))
 		drops.append([center+Vector2(-10,0),[1,1,2,8,4][m.kind],0.0])
@@ -908,8 +939,11 @@ func fire_bullet(m):
 func attack_pace():
 	return 1.0+(0.11+0.02*bonus("amplify"))*gear[3]+0.08*bonus("haste")+0.032*level
 
-func weapon_damage(id,rank):
-	return base_damage(id,rank)*0.93
+func weapon_damage(id,rank,boss=false):
+	return base_damage(id,rank)*0.93*workshop.damage(id,boss)
+
+func weapon_interval(id,pace):
+	return [PISTOL_CD,SHOTGUN_CD,RIFLE_CD,RAIL_CD/rail_speed(),0.88][id]/(pace*workshop.rate(id))
 
 func base_damage(id,rank):
 	match id:
@@ -936,8 +970,8 @@ func fire_pistol(pace):
 	if target==null: return false
 	face=pos.direction_to(target.p)
 	effects.append([pos+face*13,target.p,GOLD,0.075])
-	hit(target,weapon_damage(0,ranks[0]))
-	cooldown[0]=PISTOL_CD/pace
+	hit(target,weapon_damage(0,ranks[0],target.kind==3))
+	cooldown[0]=weapon_interval(0,pace)
 	return true
 
 func fire_shotgun(pace):
@@ -953,14 +987,14 @@ func fire_shotgun(pace):
 		if dist>1.0 and abs(face.angle_to(rel))>SHOTGUN_ARC: continue
 		hits.append([dist,m])
 	hits.sort_custom(func(a,b): return a[0]<b[0])
-	var damage=weapon_damage(1,ranks[1])
 	for i in range(min(SHOTGUN_TARGETS+int(level>=20),hits.size())):
-		hit(hits[i][1],damage)
+		var victim=hits[i][1]
+		hit(victim,weapon_damage(1,ranks[1],victim.kind==3))
 	var muzzle=pos+face*14.0
 	for off in [-0.52,-0.26,0.0,0.26,0.52]:
 		var dir=Vector2.RIGHT.rotated(face.angle()+off)
 		effects.append([muzzle,pos+dir*SHOTGUN_RANGE*0.92,Color("ffc06b"),0.12])
-	cooldown[1]=SHOTGUN_CD/pace
+	cooldown[1]=weapon_interval(1,pace)
 	return true
 
 func fire_rifle(pace):
@@ -968,9 +1002,9 @@ func fire_rifle(pace):
 	if target==null: return false
 	face=pos.direction_to(target.p)
 	var muzzle=pos+face*15.0
-	shots.append({"p":muzzle,"v":face*RIFLE_SHOT_SPEED,"life":RIFLE_SHOT_LIFE,"damage":weapon_damage(2,ranks[2])})
+	shots.append({"p":muzzle,"v":face*RIFLE_SHOT_SPEED,"life":RIFLE_SHOT_LIFE,"damage":weapon_damage(2,ranks[2]),"boss_damage":weapon_damage(2,ranks[2],true)})
 	effects.append([muzzle,muzzle+face*11,Color("8de9ff"),0.055])
-	cooldown[2]=RIFLE_CD/pace
+	cooldown[2]=weapon_interval(2,pace)
 	return true
 
 func fire_railgun(pace):
@@ -1108,6 +1142,7 @@ func tick(dt,direction):
 	safe-=dt
 	note_time-=dt
 	update_loot(dt)
+	workshop.show_rewards(self)
 	rail_pop=max(0.0,rail_pop-dt)
 	rail_show=max(0.0,rail_show-dt)
 	attack_kick=max(0.0,attack_kick-dt)
@@ -1120,7 +1155,8 @@ func tick(dt,direction):
 	anim_time+=dt
 	gait=move_toward(gait,float(moving),dt*7)
 	walk_phase+=dt*10*gait
-	pos=(pos+direction*dt*(1+0.15*bonus("sprint") if safe>0 else 1.0)*(190.0+gear[6]*10.0+9*bonus("stride"))).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
+	var light=1.05 if weapons.has(hero) and workshop.installed(hero,1) else 1.0
+	pos=(pos+direction*dt*light*(1+0.15*bonus("sprint") if safe>0 else 1.0)*(190.0+gear[6]*10.0+9*bonus("stride"))).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
 	update_camera()
 	for f in effects.duplicate():
 		f[3]-=dt
@@ -1200,7 +1236,7 @@ func tick(dt,direction):
 				bursts.append({"p":shot.p,"r":74,"t":0.32,"max":0.32,"plasma":true})
 				for m in mobs.duplicate():
 					if shot.p.distance_to(m.p)<=74: hit(m,damage)
-			else: hit(victim,damage)
+			else: hit(victim,shot.get("boss_damage",damage) if victim.kind==3 else damage)
 	for b in bullets.duplicate():
 		b.p+=b.v*dt
 		b.life-=dt
@@ -1419,6 +1455,11 @@ func boss_warning(m):
 				draw_circle(zone.get_center(),48,Color(RARITY_EPIC,0.2))
 				draw_arc(zone.get_center(),48,0,TAU,32,RARITY_EPIC,2)
 				draw_arc(zone.get_center(),max(1,48*m.cd),0,TAU,32,WHITE,2)
+	elif m.attack=="sweep":
+		draw_circle(m.p,SWEEP_RADIUS,Color(RED,0.22))
+		draw_arc(m.p,SWEEP_RADIUS,0,TAU,64,RED,3)
+		draw_arc(m.p,SWEEP_RADIUS*(1-m.cd/SWEEP_DELAY),0,TAU,64,GOLD,3)
+		label(m.p.x,m.p.y-50,"РАЗМАХ",15,GOLD,0.5)
 	elif m.attack=="slam":
 		draw_circle(m.aim,70,Color(RED,0.23))
 		draw_arc(m.aim,70,0,TAU,48,RED,2)
@@ -1783,7 +1824,7 @@ func arena_hud():
 			break
 	if boss:
 		var title=BOSS_NAMES.get(wave,"БОСС")+("  •  %d"%boss.phase if wave==20 else "")
-		label(478,20,"%02d   /   %s   •   %d%%"%[wave,title,ceil(100*boss.life/boss.max)],14,WHITE,0.5)
+		label(478,20,"%02d   /   %s   •   %d%%"%[wave,title,ceil(100*(boss.life/boss.max))],14,WHITE,0.5)
 		rect(344,29,268,8,Color("422938"))
 		rect(344,29,268*boss.life/boss.max,8,RED)
 	else:
@@ -1808,10 +1849,9 @@ func draw_item_icon(i,p,dim,fade=1.0,size_px=44.0):
 	draw_texture_rect(icons[i],Rect2(origin+Vector2(0,2),size),false,Color(0,0,0,opacity*0.4))
 	draw_texture_rect(icons[i],Rect2(origin,size),false,Color(tint,opacity))
 
-func draw_weapon_icon(id,p,fade=1.0):
+func draw_weapon_icon(id,p,fade=1.0,px=3):
 	var rows=WEAPON_ROWS[id]
 	var pal=WEAPON_PALETTES[id]
-	var px=3
 	var x0=round(p.x-rows[0].length()*px/2.0)
 	var y0=round(p.y-rows.size()*px/2.0)
 	for yy in rows.size():
@@ -1820,6 +1860,20 @@ func draw_weapon_icon(id,p,fade=1.0):
 			if row[xx]!=".":
 				var c=pal[int(row[xx])]
 				rect(x0+xx*px,y0+yy*px,px,px,Color(c,fade))
+
+	if id<3:
+		if workshop.installed(id,0):
+			var mx=x0+[2,10,9][id]*px
+			var my=y0+[9,8,8][id]*px
+			rect(mx,my,4*px,2*px,Color(DARK,fade))
+			rect(mx+px*0.5,my,3*px,px,Color(CYAN,fade))
+			rect(mx+px,my+px,2*px,px*0.5,Color("369199",fade))
+		if workshop.installed(id,1):
+			for j in 3:
+				rect(x0+([5,10,1][id]+j)*px,y0+[6,6,5][id]*px,px*0.75,px,Color(workshop.COLORS[1],fade))
+		for part in range(2,5):
+			if workshop.installed(id,part):
+				rect(x0+[14,16,16][id]*px,y0+[1,1,4][id]*px,px,2*px,Color(workshop.COLORS[part],fade))
 
 func draw_held_weapon(p,ang,id):
 	var rows=HAND_ART[id]
@@ -1832,6 +1886,14 @@ func draw_held_weapon(p,ang,id):
 		for xx in row.length():
 			if row[xx]!=".":
 				draw_rect(Rect2(xx-pivot.x,yy-pivot.y,1.0,1.0),pal[int(row[xx])])
+	if id<3:
+		if workshop.installed(id,0):
+			rect([-2,2,2][id],1,3,1.5,CYAN)
+		if workshop.installed(id,1):
+			rect([-1,4,-3][id],-1,2.5,1,workshop.COLORS[1])
+		for part in range(2,5):
+			if workshop.installed(id,part):
+				rect(rows[0].length()-pivot.x-2.5,-3,1.5,2,workshop.COLORS[part])
 	draw_rect(Rect2(-1,0,2,1.6),Color("71849a"))
 	draw_set_transform(-cam*ZOOM,0.0,Vector2.ONE*ZOOM)
 
@@ -1857,7 +1919,7 @@ func weapon_slots():
 		weapon_badge(box,ranks[id],color)
 
 func gun_stats(id,rank):
-	var interval=[PISTOL_CD,SHOTGUN_CD,RIFLE_CD,RAIL_CD/rail_speed(),0.88][id]/attack_pace()
+	var interval=weapon_interval(id,attack_pace())
 	return "%.1f урона   /   %.2f с   /   %d пикс."%[weapon_damage(id,rank),interval,[280,205,310,440,335][id]]
 
 func weapon_offer():
@@ -2137,7 +2199,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.6.3",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.7",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)
@@ -2146,10 +2208,14 @@ func menu():
 	var ready=hero_unlocked(hero)
 	rect(58,434,395,44,GOLD if ready else GREY)
 	label(255,464,"НАЧАТЬ СМЕНУ     [ ENTER ]" if ready else "ПЕРСОНАЖ ЗАКРЫТ",20,DARK,0.5)
+	pause_button(workshop.BUTTON,"[ U ]   МАСТЕРСКАЯ   •   %d/15"%(workshop.count_parts(0)+workshop.count_parts(1)+workshop.count_parts(2)),CYAN)
 	label(59,501,"WASD Ходьба   E Ящик   T Инвентарь   M Звук "+("−" if mute else "+"),15,GREY)
 	label(59,524,"Убийств   %d     /     Плазма 8%%   •   Рельсотрон 3%%"%record,15,CYAN)
 
 func _draw():
+	if mode=="workshop":
+		workshop.draw(self)
+		return
 	if mode=="menu":
 		menu()
 		return

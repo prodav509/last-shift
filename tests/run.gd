@@ -18,6 +18,7 @@ func dummy(g,at,kind=0,life=100.0):
 	return m
 func check():
 	var g=load("res://warehouse.tscn").instantiate()
+	g.save_path="user://unused_test_profile.cfg"
 	root.add_child(g)
 	g.test_mode=true
 	g.record=0
