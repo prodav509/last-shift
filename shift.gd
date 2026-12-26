@@ -1,7 +1,7 @@
 extends Node2D
 
 const LOOT = ["Магнит","Кристалл","Катушка","Часы","Пила","Аптечка","Турбина","Лазер","Импульсный модуль"]
-const DESC = ["Дальше притягивает монеты и опыт","Замедляет врагов в синем круге","Цепная молния бьёт несколько целей","Чаще атаки и появление врагов","Режет врагов вблизи","Лечение при сборе трофеев","Повышает скорость движения","Модуль рельсотрона: +5,58 урона за уровень","Модуль рельсотрона: короче перезарядка"]
+const DESC = ["Дальше притягивает монеты и опыт","Замедляет врагов в синем круге","Цепная молния бьёт несколько целей","Чаще атаки и появление врагов","Режет врагов вблизи","Лечение при подборе золота","Повышает скорость движения","Модуль рельсотрона: +5,58 урона за уровень","Модуль рельсотрона: короче перезарядка"]
 const HERO = ["Охранник","Грузчик","Наёмник"]
 const HERO_WEAPON = ["Пистолет","Дробовик","Автомат"]
 const HERO_HP = [140,135,100]
@@ -69,6 +69,15 @@ const WEAPON_ROWS = [
 	],
 	["....0000000000.....","...02222222222000..","..0311111111333310.","0031444444445555100","0224545454545555510","0031444444445555100","..0333333333333310.","...02020022000000..","...0200.00.........","...00.............."],
 ]
+# Отдельные модели для рук. Точка крепления находится на рукояти.
+const HAND_ART=[
+	["..00000000.","..01111410.","..02222220.","..0300000..","..0400.....",".060.......",".00........"],
+	["....00000000000","...021111111120","000033333333330","05543004444400.","0460000666660..","00.030000000...","...00.........."],
+	[".....0000......","....02120.000..","000001110002000","023322222311130","030033333000000","00.0300440.....","...00..060.....","........00....."],
+	["....0000000000000","00002111112222220","03663000000000000","03334455545554550","00333000000000000","..030122222222220","..00.000000000000"],
+	["...00000000...","..02111222200.","00334444443300","02345555554410","00334444443300","..0302222220..","..00.000000..."]
+]
+const HAND_GRIP=[Vector2(3.5,4.5),Vector2(4,4.5),Vector2(4,5),Vector2(3.5,4.5),Vector2(3.5,4.5)]
 const WEAPON_PALETTES = [
 	[Color("09121d"),Color("d7e3ee"),Color("93aec4"),Color("4f6b82"),Color("ffbe51"),Color("ffe3a1"),Color("a86b2d")],
 	[Color("09121d"),Color("d7e3ee"),Color("90a7b8"),Color("536b7e"),Color("c47a3d"),Color("f0b06d"),Color("7d4827")],
@@ -167,6 +176,9 @@ var facing = Vector2.DOWN
 var aim_time=0.0
 var mobs = []
 var drops = []
+const MAGNET_STEP=16
+const MAGNET_PULL=10
+const XP_BLUE=Color("359bff")
 var effects = []
 var boxes = []
 var gear = []
@@ -238,12 +250,12 @@ const BONUS_POOLS=[
 	["stride","sprint"],["laser","rail_speed","rail_crit"],["cycle","pierce"]
 ]
 const BONUS_LABELS={
-	"pull":"+40 к радиусу подбора","extra":"+10% монет и опыта",
+	"pull":"+10 к радиусу подбора","extra":"+10% монет и опыта",
 	"frost":"+12 к радиусу льда","ice_damage":"+8 урона льдом","ice_crit":"+5 п. п. крита льда","slow":"+4 п. п. замедления",
 	"volt":"+8 урона молнии","reach":"+25 к дальности цепи","links":"+1 цель молнии",
 	"haste":"+8% к темпу атак","amplify":"+2% темпа за каждые часы",
 	"teeth":"+8 урона пил","saw_crit":"+5 п. п. крита пил","spin":"+15% к вращению","blade":"+1 пила",
-	"heal":"+0,12 ОЗ за подбор","capacity":"+12 к запасу ОЗ","recovery":"+6 ОЗ при повышении",
+	"heal":"+0,12 ОЗ за золото","capacity":"+12 к запасу ОЗ","recovery":"+6 ОЗ при повышении",
 	"stride":"+9 к скорости","sprint":"+15% скорости после удара",
 	"laser":"+9,3 урона лучом","rail_speed":"+12% к темпу луча","rail_crit":"+5 п. п. крита луча",
 	"cycle":"+15% к темпу рельсотрона","pierce":"+1 пробитая цель"
@@ -444,12 +456,12 @@ func num(value,decimals=2):
 
 func loot_item_bonus(item,rank):
 	match item:
-		0: return "+%d к радиусу подбора"%[58*rank]
+		0: return "+%d к радиусу подбора   •   Всего %d"%[pickup_radius()-pickup_radius(rank),pickup_radius()]
 		1: return "+%d к радиусу замедления   •   +%s к урону льда"%[13*rank,num(3.75*rank)]
 		2: return "+%s к урону молнии   •   +%d к числу целей"%[num(4.7*rank),rank]
 		3: return "+%s%% к темпу атак   •   +%d%% к темпу появления врагов"%[num((0.11+0.02*bonus("amplify"))*rank*100.0,1),16*rank]
 		4: return "+%s к урону пилы"%num(5.6*rank)
-		5: return "+%s ОЗ за подобранный трофей"%num(PICKUP_HEAL*rank*(1.0-0.065*threat()),3)
+		5: return "+%s ОЗ за подбор золота"%num(PICKUP_HEAL*rank*(1.0-0.065*threat()),3)
 		6: return "+%d к скорости передвижения"%[10*rank]
 		7: return "+%s к урону рельсотрона"%num(RAIL_LASER_BONUS*rank*0.93)
 		_:
@@ -757,7 +769,7 @@ func spawn(kind):
 	if p.distance_to(pos)<240: p=Vector2(WORLD_W,WORLD_H)-p
 	var life = [17,12,52,410,150][kind]*wave_health_scale(wave)
 	if kind==3: life*={5:1.55,10:1.65,15:1.60,20:1.55}.get(wave,1.5)*BOSS_HEALTH_BUFF.get(wave,1.0)
-	var delay = SHOOT_FIRST if kind==2 else (BRUTE_FIRST if kind==4 else 2.5)
+	var delay = SHOOT_FIRST if kind==2 else (BRUTE_FIRST if kind==4 else (2.25 if kind==3 else 2.5))
 	mobs.append({"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p,"stride":0.0,"lift":0.0,"phase":1,"pattern":0,"attack":"","dash":false})
 
 func boss_damage(base):
@@ -835,7 +847,7 @@ func boss_tick(m,dt,v):
 	if m.phase==2 and m.attack=="dash": energy_wave(m)
 	m.pattern+=1
 	m.attack=""
-	m.cd=2.2 if m.phase==2 else 3.0
+	m.cd=2.0 if m.phase==2 else 2.75
 
 func hit(m,damage):
 	m.life-=damage
@@ -846,7 +858,9 @@ func hit(m,damage):
 		mobs.erase(m)
 		kills+=1
 		if m.kind==3 and wave==10: unlock_mercenary()
-		drops.append([m.p,8 if m.kind==3 else (4 if m.kind==4 else (2 if m.kind==2 else 1)),enemy_xp(m.kind,wave)])
+		var center=m.p.clamp(Vector2(36,85),Vector2(WORLD_W-36,WORLD_H-86))
+		drops.append([center+Vector2(-10,0),[1,1,2,8,4][m.kind],0.0])
+		drops.append([center+Vector2(10,0),0,enemy_xp(m.kind,wave)])
 		for i in 5:
 			effects.append([m.p,m.p+Vector2.RIGHT.rotated(randf()*TAU)*randf_range(8,24),RED,0.16])
 
@@ -1042,6 +1056,10 @@ func monster_tint(m):
 	if is_chilled(m): tint=tint.lerp(ICE_TINT,0.48)
 	return tint
 
+func pickup_radius(skip_ranks=0):
+	var rank=gear[0]-skip_ranks
+	return 78+min(rank,1)*MAGNET_STEP+max(0,rank-1)*30+MAGNET_PULL*bonus("pull")
+
 func tick(dt,direction):
 	safe-=dt
 	note_time-=dt
@@ -1148,20 +1166,20 @@ func tick(dt,direction):
 			effects.append([b.p,b.p+b.v.normalized()*10,Color("ff9bd0"),0.12])
 			hurt(b.get("damage",BULLET_DAMAGE) if b.has("energy") else BULLET_DAMAGE)
 			if mode!="run": return
+	var radius=pickup_radius()
 	for drop in drops.duplicate():
-		if pos.distance_to(drop[0])<78+gear[0]*58+40*bonus("pull") or (left==0 and mobs.is_empty()):
+		if pos.distance_to(drop[0])<radius or (left==0 and mobs.is_empty()):
 			drop[0]=drop[0].move_toward(pos,dt*570)
 			if pos.distance_to(drop[0])<16:
-				resources+=drop[1]*bonus("extra")
-				var amount=drop[1]+int(resources/10.0)
-				resources%=10
-				coins=round((coins+amount)*100)/100.0
-				var xp_gain=drop[2] if drop.size()>2 else float(drop[1])
-				xp+=xp_gain*(1.0+0.10*bonus("extra"))
-				hp=min(cap,hp+(PICKUP_HEAL*gear[5]+0.12*bonus("heal"))*(1-0.065*threat()))
-
 				drops.erase(drop)
 				sound(1)
+				if drop[1]>0:
+					resources+=drop[1]*bonus("extra")
+					coins+=drop[1]+int(resources/10.0)
+					resources%=10
+					hp=min(cap,hp+(PICKUP_HEAL*gear[5]+0.12*bonus("heal"))*(1-0.065*threat()))
+					continue
+				xp+=drop[2]*(1.0+0.10*bonus("extra"))
 				while xp>=xp_need():
 					xp-=xp_need()
 					level+=1
@@ -1286,7 +1304,7 @@ func worker(p,s):
 		rows=RIGHT_ROWS if look.x>0 else RIGHT_ROWS.map(func(row): return row.reverse())
 	# Бёдра остаются под поясом даже в крайних положениях шага.
 	for side in [-1,1]:
-		var hip=(torso+Vector2(side*(1.9 if mode=="menu" else 1.65),2.7)*s).round()
+		var hip=(torso+Vector2(side*1.9,2.7)*s).round()
 		var swing=side*step
 		var boot=(hip+Vector2(look.x*swing*1.4,2.55+swing*0.62)*s).round()
 		if mode=="menu": boot.y=round(p.y+5.25*s)
@@ -1294,16 +1312,16 @@ func worker(p,s):
 		for joint in [hip,knee,boot]:
 			rect(joint.x-s*1.5,joint.y-s,3*s,2*s,pal[0])
 		rect(knee.x-s*0.5,knee.y-s,s,1.5*s,pal[3])
-		if mode=="menu":
-			# Раздельные голенища, защитный носок и контрастный кант подошвы.
-			var x=round(boot.x-s*1.5)
-			var y=round(boot.y-s)
-			rect(x+6,y-8,20,13,Color("3e536c"))
-			rect(x+6,y-4,20,4,pal[1])
-			rect(x+3,y+3,27,13,Color("34465e"))
-			rect(x+3,y+3,27,4,Color("768fa6"))
-			rect(x+4,y+7,6,5,Color("4e6781"))
-			rect(x+2,y+16,29,3,Color("94afbb"))
+		# Общая модель ботинок в меню и на арене.
+		var x=round(boot.x-s*1.5)
+		var y=round(boot.y-s)
+		var u=s/11.0
+		rect(x+6*u,y-8*u,20*u,13*u,Color("3e536c"))
+		rect(x+6*u,y-4*u,20*u,max(1.3,4*u),pal[1])
+		rect(x+3*u,y+3*u,27*u,13*u,Color("34465e"))
+		rect(x+3*u,y+3*u,27*u,max(1.3,4*u),Color("768fa6"))
+		rect(x+4*u,y+7*u,6*u,5*u,Color("4e6781"))
+		rect(x+2*u,y+16*u,29*u,max(1.2,3*u),Color("94afbb"))
 	sprite(torso-Vector2(0,s),rows,pal,s)
 	if hero==0:
 		rect(torso.x+(2*look.x-0.5)*s,torso.y-5*s,s,s,WHITE)
@@ -1520,9 +1538,15 @@ func arena_world():
 		rect(b.x-28,b.y+23,56,1,Color(ink,0.75))
 		label(b.x,b.y+38,"%s М"%money(price()),14,ink,0.5)
 	for d in drops:
-		draw_circle(d[0],6,DARK)
-		draw_circle(d[0],4,GOLD)
-		rect(d[0].x-1,d[0].y-3,2,5,WHITE)
+		var point=d[0].round()
+		var blue=d[2]>0
+		draw_circle(point,8,DARK)
+		draw_circle(point,6.6,XP_BLUE if blue else GOLD)
+		draw_circle(point,5,Color("1555bd") if blue else Color("c47517"))
+		if blue:
+			draw_colored_polygon(PackedVector2Array([point+Vector2.UP*4,point+Vector2.RIGHT*3,point+Vector2.DOWN*4,point+Vector2.LEFT*3]),Color("bfffff"))
+		else:
+			rect(point.x-1.5,point.y-3,3,6,Color("fff69b"))
 	if gear[1]:
 		draw_circle(pos,ice_radius(),Color(0.2,0.8,1,0.08))
 		draw_arc(pos,ice_radius(),0,TAU,64,CYAN,1)
@@ -1595,12 +1619,20 @@ func arena_world():
 	var recoil=sin(PI*attack_kick/kick_length)
 	var body=pos-face*(2.2*recoil)
 	glow(pos,70,GOLD)
-	draw_circle(pos+Vector2(0,12),16,Color(0,0,0,0.35))
+	draw_set_transform((pos+Vector2(0,19)-cam)*ZOOM,0,Vector2(1,0.19)*ZOOM)
+	for radius in [17,14,12]:
+		draw_circle(Vector2.ZERO,radius,Color(0.01,0.03,0.06,0.22))
+	draw_set_transform(-cam*ZOOM,0,Vector2.ONE*ZOOM)
 	var aim=face if aim_time>0 and face!=Vector2.ZERO else facing
-	var grip=body+aim*(18.0-4.0*recoil)+Vector2(13*abs(aim.y),7*abs(aim.x))
-	if aim.y< -0.4: draw_held_weapon(grip,aim.angle()-0.12*recoil,held_id,2)
+	var side=-1.0 if aim.x< -0.001 else 1.0
+	var grip=body+Vector2(side*(10+2*abs(aim.y)),6+2*aim.y)-aim*2.0*recoil
+	var ang=aim.angle()-side*0.09*recoil
+	if aim_time<=0 and facing==Vector2.DOWN:
+		grip=body+Vector2(-5,7)
+		ang=0.20
+	if aim.y< -0.4: draw_held_weapon(grip,ang,held_id)
 	worker(body,3)
-	if aim.y>= -0.4: draw_held_weapon(grip,aim.angle()-0.12*recoil,held_id,2)
+	if aim.y>= -0.4: draw_held_weapon(grip,ang,held_id)
 
 	if nearby()!=null:
 		var x=clamp(pos.x,110,WORLD_W-110)
@@ -1682,7 +1714,7 @@ func arena_hud():
 	rect(18,29,170*max(0,hp)/cap,7,RED)
 	label(212,21,"УРОВЕНЬ   %d"%level,14,CYAN)
 	rect(212,29,112,7,Color("223845"))
-	rect(212,29,112.0*xp/xp_need(),7,CYAN)
+	rect(212,29,112.0*xp/xp_need(),7,XP_BLUE)
 	var boss=null
 	for enemy in mobs:
 		if enemy.kind==3:
@@ -1728,17 +1760,18 @@ func draw_weapon_icon(id,p,fade=1.0):
 				var c=pal[int(row[xx])]
 				rect(x0+xx*px,y0+yy*px,px,px,Color(c,fade))
 
-func draw_held_weapon(p,ang,id,px=2):
-	var rows=WEAPON_ROWS[id]
+func draw_held_weapon(p,ang,id):
+	var rows=HAND_ART[id]
 	var pal=WEAPON_PALETTES[id]
-	var cols=rows[0].length()
-	var flip=1.0 if cos(ang)>=0.0 else -1.0
-	draw_set_transform((p-cam)*ZOOM,ang,Vector2(px,px*flip)*ZOOM)
+	var pivot=HAND_GRIP[id]
+	var flip=1.0 if cos(ang)>=-0.001 else -1.0
+	draw_set_transform((p-cam)*ZOOM,ang,Vector2(1,flip)*1.6*ZOOM)
 	for yy in rows.size():
 		var row=rows[yy]
 		for xx in row.length():
 			if row[xx]!=".":
-				draw_rect(Rect2(xx-cols/2.0,yy-rows.size()/2.0,1.0,1.0),pal[int(row[xx])])
+				draw_rect(Rect2(xx-pivot.x,yy-pivot.y,1.0,1.0),pal[int(row[xx])])
+	draw_rect(Rect2(-1,0,2,1.6),Color("71849a"))
 	draw_set_transform(-cam*ZOOM,0.0,Vector2.ONE*ZOOM)
 
 func weapon_badge(r,level,c):
@@ -2043,7 +2076,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.6.2",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.6.3",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)

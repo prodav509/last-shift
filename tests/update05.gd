@@ -158,6 +158,7 @@ func check():
 		g.boss_tick(m,0.5,100)
 		assert(m.aim==aim and g.hp==135)
 		g.boss_tick(m,0.41,100)
+		assert(is_equal_approx(m.cd,2.75))
 		if w==5: assert(is_equal_approx(g.hp,135-g.boss_damage(28)))
 		if w==10:
 			assert(m.dash)
@@ -169,7 +170,7 @@ func check():
 			g.boss_tick(m,0.2,100)
 			assert(m.phase==2 and m.attack=="dash")
 			g.boss_tick(m,0.91,100)
-			assert(m.dash and g.bullets.size()==18 and m.cd<3)
+			assert(m.dash and g.bullets.size()==18 and is_equal_approx(m.cd,2.0))
 	for i in 3:
 		g.hero=i
 		g.start()
@@ -248,5 +249,5 @@ func check():
 		g.buy()
 		assert(g.coins==0 and g.opened==i+1)
 		if g.pending_weapon>=0: g.resolve_weapon(2)
-	print("0.6.2 OK")
+	print("0.6.3 OK")
 	quit(0)

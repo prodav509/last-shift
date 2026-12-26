@@ -212,13 +212,32 @@ func check():
 		g.wave=7
 		g.spawn(kind)
 		g.hit(g.mobs[0],1000000000.0)
-		assert(g.drops.size()==1 and g.drops[0][1]==coin_drop[kind] and is_equal_approx(g.drops[0][2],g.enemy_xp(kind,7)))
+		assert(g.drops.size()==2 and g.drops[0][1]==coin_drop[kind] and g.drops[0][2]==0)
+		assert(g.drops[1][1]==0 and is_equal_approx(g.drops[1][2],g.enemy_xp(kind,7)))
+		assert(g.drops[0][0].distance_to(g.drops[1][0])>=18)
+	g.start()
+	g.left=1
+	g.spawn_cd=100
+	g.hp=50
+	g.gear[5]=1
+	g.drops=[[g.pos+Vector2.RIGHT*89,1,0.0],[g.pos,0,1.5]]
+	g.tick(0.033,Vector2.ZERO)
+	assert(g.hp==50 and g.coins==7 and g.xp==1.5 and g.drops.size()==1)
+	assert(g.pickup_radius()==78)
+	g.gear[0]=1
+	assert(g.pickup_radius()==94)
+	for i in 6: g.tick(0.033,Vector2.ZERO)
+	assert(g.drops.is_empty() and g.coins==8 and g.xp==1.5 and is_equal_approx(g.hp,50.095))
+	g.perks.pull=1
+	assert(g.pickup_radius()==104)
+	g.gear[0]=5
+	assert(g.pickup_radius()==224)
 	g.start()
 	g.left=0
 	g.mobs.clear()
 	g.coins=7
 	g.xp=0.0
-	g.drops=[[g.pos,2,1.6]]
+	g.drops=[[g.pos,2,0.0],[g.pos,0,1.6]]
 	g.tick(0.033,Vector2.ZERO)
 	assert(g.coins==9 and is_equal_approx(g.xp,1.6) and g.level==1)
 	g.start()
@@ -227,14 +246,14 @@ func check():
 	g.coins=7
 	g.xp=0.0
 	g.perks["extra"]=1
-	g.drops=[[g.pos,2,1.6]]
+	g.drops=[[g.pos,2,0.0],[g.pos,0,1.6]]
 	g.tick(0.033,Vector2.ZERO)
 	assert(g.coins==9 and is_equal_approx(g.xp,1.76) and g.resources==2)
 	g.start()
 	assert(g.xp_need()==g.level+6)
 	# Уровень: игра встаёт на паузу и предлагает три разные карточки.
 	g.left=0
-	g.drops=[[g.pos,8]]
+	g.drops=[[g.pos,0,8.0]]
 	var cap_before=g.cap
 	g.tick(0.033,Vector2.ZERO)
 	assert(g.level==2 and g.cap==cap_before+4 and g.hp==g.cap)
@@ -257,7 +276,7 @@ func check():
 		assert(g.gear[i]==before_upgrade[i]+(1 if i==offered[1] else 0))
 	# Второй выбор: стрелка влево зацикливается, выбор можно сделать мышкой.
 	g.xp=g.level+6-1
-	g.drops=[[g.pos,2]]
+	g.drops=[[g.pos,0,2.0]]
 	g.tick(0.033,Vector2.ZERO)
 	assert(g.level==3 and g.level_choices.size()==3)
 	var offered_mouse=g.level_choices.duplicate()
@@ -274,7 +293,7 @@ func check():
 	g.start()
 	g.left=0
 	g.mobs.clear()
-	g.drops=[[g.pos,1]]
+	g.drops=[[g.pos,1,0.0],[g.pos,0,1.0]]
 	g.hp=50.0
 	g.gear[5]=10
 	g.xp=6
@@ -743,6 +762,7 @@ func check():
 		g.wave=boss_wave
 		g.spawn(3)
 		var boss=g.mobs[0]
+		assert(is_equal_approx(boss.cd,2.25))
 		var old_boss_hp=410*g.wave_health_scale(boss_wave)*boss_base_factors[boss_wave]
 		assert(g.BOSS_HEALTH_BUFF[boss_wave]>1.0 and g.BOSS_DAMAGE_BUFF[boss_wave]>1.0)
 		assert(is_equal_approx(boss.life,old_boss_hp*g.BOSS_HEALTH_BUFF[boss_wave]))
@@ -769,7 +789,7 @@ func check():
 	g.record=0
 	g.boss10=false
 	g.hero=0
-	seed(5)
+	seed(2)
 	g.start()
 	var bosses=0
 	var last=0
