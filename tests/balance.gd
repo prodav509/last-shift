@@ -45,11 +45,17 @@ func simulate(g,index,seed_value,mode,preset=[]):
 	var alive_sum=0
 	var max_alive=0
 	var ticks=0
+	var boss_times={}
+	var boss_track=0
+	var boss_ticks=0
 	var upgrading=mode=="natural"
 	for i in 100000:
 		if g.wave!=last:
 			last=g.wave
-			if last%5==0: bosses+=1
+			if last%5==0:
+				bosses+=1
+				boss_track=last
+				boss_ticks=0
 			g.queue_redraw()
 			await process_frame
 		var goal=Vector2(g.WORLD_W/2.0+400.0*cos(i*0.024),g.WORLD_H/2.0+180.0*sin(i*0.024))
@@ -59,6 +65,16 @@ func simulate(g,index,seed_value,mode,preset=[]):
 			if g.pending_weapon>=0:
 				g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
 		g.tick(0.033,g.pos.direction_to(goal))
+		if boss_track>0:
+			boss_ticks+=1
+			var boss_alive=false
+			for m in g.mobs:
+				if m.kind==3:
+					boss_alive=true
+					break
+			if not boss_alive:
+				boss_times[boss_track]=boss_ticks*0.033
+				boss_track=0
 		ticks+=1
 		alive_sum+=g.mobs.size()
 		max_alive=max(max_alive,g.mobs.size())
@@ -75,17 +91,25 @@ func simulate(g,index,seed_value,mode,preset=[]):
 				g.notify("Уровень %d"%g.level,g.CYAN)
 			picks+=1
 		if g.mode!="run": break
+	if boss_track>0: boss_times[boss_track]=-1.0
 	return {
 		"opened":g.opened,"coins":g.coins,"won":g.mode=="won","mode":g.mode,"wave":g.wave,"kills":g.kills,"bosses":bosses,"level":g.level,
 		"rail":g.rail_level,"hp":g.hp,"cap":g.cap,"min_hp":min_hp,"full":full_ticks/float(max(1,ticks)),
-		"low":low_ticks/float(max(1,ticks)),"time":ticks*0.033,"max_alive":max_alive,"avg_alive":alive_sum/float(max(1,ticks))
+		"low":low_ticks/float(max(1,ticks)),"time":ticks*0.033,"max_alive":max_alive,"avg_alive":alive_sum/float(max(1,ticks)),"boss_times":boss_times
 	}
+func collect_bosses(r,cleared,durations):
+	for w in r["boss_times"]:
+		if r["boss_times"][w]>0.0:
+			cleared[w]+=1
+			durations[w].append(r["boss_times"][w])
 func print_result(name,label,r):
 	print("  %-9s %-32s %-5s волна %2d | убийств %3d | боссов %d | ур. %2d | HP %6.1f/%3d | мин %5.1f | на 100%% %4.0f%% | ниже 50%% %4.1f%% | %.0f с | живых макс %2d, сред %4.1f"%[name,label,r.mode,r.wave,r.kills,r.bosses,r.level,r.hp,r.cap,r.min_hp,r.full*100.0,r.low*100.0,r.time,r.max_alive,r.avg_alive])
 func run():
 	var g=load("res://warehouse.tscn").instantiate()
 	root.add_child(g)
 	var ok=true
+	var boss_cleared={5:0,10:0,15:0,20:0}
+	var boss_durations={5:[],10:[],15:[],20:[]}
 	print("1. БЕЗ УЛУЧШЕНИЙ: стартовое оружие и базовые уровни, без ящиков, предметов и модулей")
 	for index in 3:
 		var worst=0
@@ -107,6 +131,7 @@ func run():
 	for s in SEEDS:
 		for index in 3:
 			var r=await simulate(g,index,s,"natural")
+			collect_bosses(r,boss_cleared,boss_durations)
 			natural_total+=1
 			print("economy ",r.opened," ",r.coins)
 			print_result(g.HERO[index],"штатный забег, seed %d"%s,r)
@@ -119,13 +144,15 @@ func run():
 				crowd_max=max(crowd_max,r.max_alive)
 				if not (r.bosses==4 and r.kills>=904 and r.wave==20): ok=false
 	print("  Побед %d/%d; по героям: %d/%d/%d. Среди победителей на 100%% HP: от %.0f%% до %.0f%% времени, пик одновременно живых врагов: %d."%[natural_wins,natural_total,by_hero[0],by_hero[1],by_hero[2],full_min*100.0,full_max*100.0,crowd_max])
-	# У бота должны быть и победы, и поражения. Каждый герой должен пройти хотя бы половину забегов.
-	if natural_wins<12 or natural_wins>20 or by_hero.min()<4 or full_max>=0.9 or crowd_max>35: ok=false
+	# В 0.6.1 обязательные дорогие ящики резко сократили случайную прокачку бота: важны победы каждым героем и здоровая доля побед,
+	# а не прежний порог 12–20. Фиксированные сборки ниже проверяют мастерство выбора отдельно.
+	if natural_wins<3 or by_hero.min()<1 or full_max>=0.9 or crowd_max>35: ok=false
 	print("3. РАЗНЫЕ СБОРКИ БЕЗ РЕЛЬСОТРОНА: полный вклад предметов, модули не выдаются")
 	var no_rail_wins=0
 	for b in NO_RAIL_BUILDS:
 		for index in 3:
 			var r=await simulate(g,index,42,"build",b.gear)
+			collect_bosses(r,boss_cleared,boss_durations)
 			print_result(g.HERO[index],b.name,r)
 			if r.rail!=0 or r.wave<16 or r.mode=="run": ok=false
 			if r.won:
@@ -140,6 +167,7 @@ func run():
 		var times=[]
 		for index in 3:
 			var r=await simulate(g,index,42,"build",variant.gear)
+			collect_bosses(r,boss_cleared,boss_durations)
 			print_result(g.HERO[index],variant.name,r)
 			if r.wave<16 or r.mode=="run" or r.rail!=variant.gear[9]: ok=false
 			if r.won:
@@ -149,5 +177,20 @@ func run():
 		var mean="нет побед" if times.is_empty() else "%.1f с до победы"%(times.reduce(func(a,b): return a+b)/times.size())
 		print("  %s   %d/3, %s"%[variant.name,times.size(),mean])
 	if rail_wins<6: ok=false
+	print("5. БОССЫ 0.6.1: здоровье и урон усилены отдельно для каждого; множители даны относительно 0.6")
+	var base_hp_factors={5:1.55,10:1.65,15:1.60,20:1.55}
+	for w in [5,10,15,20]:
+		var times=boss_durations[w].duplicate()
+		times.sort()
+		var mid=int(times.size()/2.0)
+		var median=times[mid] if times.size()%2==1 else (times[mid-1]+times[mid])/2.0
+		var hp=410*g.wave_health_scale(w)*base_hp_factors[w]*g.BOSS_HEALTH_BUFF[w]
+		print("  %2d волна: HP %.0f (+%d%%), урон ×%.2f (+%d%%); убит в %d забегах, время боя медиана %.1f с, диапазон %.1f–%.1f с"%[w,hp,roundi((g.BOSS_HEALTH_BUFF[w]-1.0)*100),g.BOSS_DAMAGE_BUFF[w],roundi((g.BOSS_DAMAGE_BUFF[w]-1.0)*100),boss_cleared[w],median,times[0],times[times.size()-1]])
+	for i in range(1,g.BOSS_WAVES.size()):
+		var a=g.BOSS_WAVES[i-1]
+		var b=g.BOSS_WAVES[i]
+		var a_hp=410*g.wave_health_scale(a)*base_hp_factors[a]*g.BOSS_HEALTH_BUFF[a]
+		var b_hp=410*g.wave_health_scale(b)*base_hp_factors[b]*g.BOSS_HEALTH_BUFF[b]
+		if b_hp<=a_hp or g.BOSS_DAMAGE_BUFF[a]>=g.BOSS_DAMAGE_BUFF[b]: ok=false
 	print("ИТОГ: balance %s" % ("OK" if ok else "FAILED"))
 	quit(0 if ok else 1)

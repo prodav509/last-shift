@@ -189,6 +189,9 @@ var rest = 0.0
 var notice = ""
 var note_time = 0.0
 var note_color = WHITE
+var loot_feed = []
+var loot_current = {}
+var loot_elapsed = 0.0
 var sounds = []
 var mute = false
 var test_mode = false
@@ -215,6 +218,16 @@ const WEAPONS=["Пистолет","Дробовик","Автомат","Рель�
 const BLUE=Color("50acff")
 const PLASMA_DROP_RATE=0.08
 const BOSS_NAMES={5:"НАДЗИРАТЕЛЬ",10:"ТАРАН",15:"ПРИЗЫВАТЕЛЬ",20:"ЯДРО СКЛАДА"}
+const BOSS_HEALTH_BUFF={5:1.30,10:1.25,15:1.35,20:1.30}
+const BOSS_DAMAGE_BUFF={5:1.15,10:1.16,15:1.18,20:1.20}
+const BOSS_ENERGY_DAMAGE=10.0
+const LOOT_CARD_X=150.0
+const LOOT_CARD_Y=128.0
+const LOOT_CARD_W=660.0
+const LOOT_CARD_H=58.0
+const LOOT_SHOW_TIME=3.0
+const LOOT_FADE_IN=0.24
+const LOOT_FADE_OUT=0.42
 const BONUS_POOLS=[
 	["pull","extra"],["frost","ice_damage","ice_crit","slow"],
 	["volt","reach","links"],["haste","amplify"],
@@ -313,6 +326,9 @@ func start():
 	level_choices.clear()
 	choice_cursor = 0
 	pending_choices = 0
+	loot_feed.clear()
+	loot_current = {}
+	loot_elapsed = 0.0
 	rail_level = 0
 	rail_cd = 0.0
 	rail_pop = 0.0
@@ -390,6 +406,63 @@ func notify(s,c):
 	note_color = c
 	note_time = 2.2
 
+func num(value,decimals=2):
+	var s=String.num(value,decimals).replace(".",",")
+	if s.contains(","):
+		while s.ends_with("0"): s=s.left(s.length()-1)
+		if s.ends_with(","): s=s.left(s.length()-1)
+	return s
+
+func loot_item_bonus(item,rank):
+	match item:
+		0: return "+%d к радиусу подбора"%[58*rank]
+		1: return "+%d к радиусу замедления   •   +%s к урону льда"%[13*rank,num(3.75*rank)]
+		2: return "+%s к урону молнии   •   +%d к числу целей"%[num(4.7*rank),rank]
+		3: return "+%s%% к темпу атак   •   +%d%% к темпу появления врагов"%[num((0.11+0.02*bonus("amplify"))*rank*100.0,1),16*rank]
+		4: return "+%s к урону пилы"%num(5.6*rank)
+		5: return "+%s ОЗ за подобранный трофей"%num(PICKUP_HEAL*rank*(1.0-0.065*threat()),3)
+		6: return "+%d к скорости передвижения"%[10*rank]
+		7: return "+%s к урону рельсотрона"%num(RAIL_LASER_BONUS*rank*0.93)
+		_:
+			var before=max(0,gear[8]-rank)
+			var gain=((1.0+IMPULSE_BOOST*gear[8])/(1.0+IMPULSE_BOOST*before)-1.0)*100.0
+			return "+%s%% к темпу рельсотрона"%num(gain,1)
+
+func weapon_loot_bonus(id,old_rank,new_rank,is_new):
+	if is_new:
+		var interval=[PISTOL_CD,SHOTGUN_CD,RIFLE_CD,RAIL_CD/rail_speed(),0.88][id]/attack_pace()
+		return "Урон %s   •   Интервал %s с   •   Дальность %d"%[num(weapon_damage(id,new_rank),1),num(interval,2),[280,205,310,440,335][id]]
+	var gain=weapon_damage(id,new_rank)-weapon_damage(id,old_rank)
+	var text="Урон +%s за выстрел   •   Уровень оружия %d → %d"%[num(gain,2),old_rank,new_rank]
+	if id==3: text+="   •   +1 цель луча"
+	return text
+
+func enqueue_loot(entry):
+	loot_feed.append(entry)
+	if loot_current.is_empty(): next_loot()
+
+func next_loot():
+	if loot_current.is_empty() and not loot_feed.is_empty():
+		loot_current=loot_feed.pop_front()
+		loot_elapsed=0.0
+
+func update_loot(dt):
+	if loot_current.is_empty():
+		next_loot()
+		return
+	if loot_card_rect()==null: return
+	loot_elapsed+=dt
+	if loot_elapsed>=LOOT_SHOW_TIME:
+		loot_current={}
+		loot_elapsed=0.0
+		next_loot()
+
+func loot_alpha():
+	if loot_current.is_empty(): return 0.0
+	if loot_elapsed<LOOT_FADE_IN: return clampf(loot_elapsed/LOOT_FADE_IN,0.0,1.0)
+	if loot_elapsed>LOOT_SHOW_TIME-LOOT_FADE_OUT: return clampf((LOOT_SHOW_TIME-loot_elapsed)/LOOT_FADE_OUT,0.0,1.0)
+	return 1.0
+
 func finish(win):
 	mode = "won" if win else "dead"
 	inventory_open = false
@@ -404,6 +477,9 @@ func finish(win):
 	rail_show = 0.0
 	level_choices.clear()
 	pending_choices = 0
+	loot_feed.clear()
+	loot_current = {}
+	loot_elapsed = 0.0
 	if win: unlock_mercenary()
 	bank_kills()
 	sound(4 if win else 2)
@@ -439,6 +515,9 @@ func leave_to_menu():
 	level_choices.clear()
 	choice_cursor = 0
 	pending_choices = 0
+	loot_feed.clear()
+	loot_current = {}
+	loot_elapsed = 0.0
 	rail_pop = 0.0
 	rail_show = 0.0
 
@@ -495,7 +574,7 @@ func _input(e):
 			elif PAUSE_EXIT.has_point(e.position): leave_to_menu()
 
 func price():
-	return (700+56*opened)/100.0
+	return 7+15*opened
 
 func money(value):
 	return ("%d" % int(value)) if is_equal_approx(value,round(value)) else ("%.2f"%value).replace(".",",")
@@ -534,6 +613,7 @@ func resolve_weapon(slot):
 		return
 	if duplicate and slot!=weapons.find(id): return
 	pending_weapon=-1
+	var old_rank=ranks[id]
 	weapons[slot]=id
 	ranks[id]=max(1,ranks[id]+int(duplicate))
 	cooldown[id]=0.0
@@ -543,18 +623,25 @@ func resolve_weapon(slot):
 		rail_pop=RAIL_POP_TIME
 	held_id=id
 	attack_kick=0.0
-	notify("%s   •   %s   /   Ур. %d"%[["Обычный","Обычный","Обычный","Эпический","Редкая"][id],WEAPONS[id],ranks[id]],weapon_color(id))
+	var new_rank=ranks[id]
+	enqueue_loot({
+		"type":"weapon","id":id,"name":WEAPONS[id],"color":weapon_color(id),
+		"rarity":["ОБЫЧНЫЙ","ОБЫЧНЫЙ","ОБЫЧНЫЙ","ЭПИЧЕСКИЙ","РЕДКАЯ"][id],
+		"badge":("Ур. %d"%new_rank) if not duplicate else ("Ур. %d → %d"%[old_rank,new_rank]),
+		"bonus":weapon_loot_bonus(id,old_rank,new_rank,not duplicate),
+	})
 	sound(4)
 
 func buy():
 	if pending_weapon>=0 or not level_choices.is_empty(): return
 	var p = nearby()
 	if p==null: return
-	if coins<price():
+	var cost=price()
+	if coins<cost:
 		notify("Не хватает монет",RED)
 		return
 	boxes.erase(p)
-	coins=round((coins-price())*100)/100.0
+	coins-=cost
 	opened+=1
 	var id=box_weapon(randf())
 	if id>=0:
@@ -565,7 +652,11 @@ func buy():
 	var rank = 3 if roll<0.08 else (2 if roll<0.36 else 1)
 	var item = randi_range(0,8 if rail_level>0 else 6)
 	gear[item]+=rank
-	notify(["","Обычный","Редкий","Эпический"][rank]+"  •  "+LOOT[item]+" +%d   /   "%rank+DESC[item],[WHITE,WHITE,CYAN,Color("d89aff")][rank])
+	enqueue_loot({
+		"type":"item","id":item,"name":LOOT[item],"color":[WHITE,WHITE,CYAN,Color("d89aff")][rank],
+		"rarity":["","ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"][rank],"badge":"+%d"%rank,
+		"bonus":loot_item_bonus(item,rank),
+	})
 	sound(4)
 
 func choice_key(k):
@@ -620,15 +711,18 @@ func spawn(kind):
 	if randf()<0.5: p = Vector2([24,WORLD_W-24].pick_random(),randf_range(75,WORLD_H-70))
 	if p.distance_to(pos)<240: p=Vector2(WORLD_W,WORLD_H)-p
 	var life = [17,12,52,410,150][kind]*wave_health_scale(wave)
-	if kind==3: life*={5:1.55,10:1.65,15:1.60,20:1.55}.get(wave,1.5)
+	if kind==3: life*={5:1.55,10:1.65,15:1.60,20:1.55}.get(wave,1.5)*BOSS_HEALTH_BUFF.get(wave,1.0)
 	var delay = SHOOT_FIRST if kind==2 else (BRUTE_FIRST if kind==4 else 2.5)
 	mobs.append({"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p,"stride":0.0,"lift":0.0,"phase":1,"pattern":0,"attack":"","dash":false})
+
+func boss_damage(base):
+	return round(base*float(BOSS_DAMAGE_BUFF.get(wave,1.0))*10.0)/10.0
 
 func energy_wave(m):
 	var count=18 if m.phase==2 else 12
 	for i in count:
 		var dir=Vector2.RIGHT.rotated(TAU*i/count+m.pattern*0.27)
-		bullets.append({"p":m.p,"v":dir*(220 if m.phase==2 else 160),"life":6.0,"energy":true})
+		bullets.append({"p":m.p,"v":dir*(220 if m.phase==2 else 160),"life":6.0,"energy":true,"damage":boss_damage(BOSS_ENERGY_DAMAGE)})
 
 func fan_dirs(m):
 	var dirs=[]
@@ -656,7 +750,7 @@ func boss_tick(m,dt,v):
 	if m.dash:
 		var origin=m.p
 		m.p=m.p.move_toward(m.aim,dt*(860 if m.phase==2 else 680))
-		if Geometry2D.get_closest_point_to_segment(pos,origin,m.p).distance_to(pos)<34: hurt(32)
+		if Geometry2D.get_closest_point_to_segment(pos,origin,m.p).distance_to(pos)<34: hurt(boss_damage(32))
 		if m.p==m.aim: m.dash=false
 		return
 	m.cd-=dt
@@ -678,16 +772,16 @@ func boss_tick(m,dt,v):
 		return
 	match m.attack:
 		"slam":
-			if pos.distance_to(m.aim)<70: hurt(28)
+			if pos.distance_to(m.aim)<70: hurt(boss_damage(28))
 			effects.append([m.aim,m.aim,RED,0.3])
 		"cross","mines":
 			for zone in attack_zones(m):
 				bursts.append({"p":zone.get_center(),"r":zone.size.x/2,"t":0.26,"max":0.26,"zone":zone,"cross":m.attack=="cross"})
 				var inside=zone.has_point(pos) if m.attack=="cross" else zone.get_center().distance_to(pos)<zone.size.x/2
-				if inside: hurt(29)
+				if inside: hurt(boss_damage(29))
 		"fan":
 			for dir in fan_dirs(m):
-				bullets.append({"p":m.p,"v":dir*260,"life":4.0,"energy":true})
+				bullets.append({"p":m.p,"v":dir*260,"life":4.0,"energy":true,"damage":boss_damage(BOSS_ENERGY_DAMAGE)})
 		"dash": m.dash=true
 		"summon":
 			for i in 3: spawn(1 if i<2 else 2)
@@ -906,6 +1000,7 @@ func monster_tint(m):
 func tick(dt,direction):
 	safe-=dt
 	note_time-=dt
+	update_loot(dt)
 	rail_pop=max(0.0,rail_pop-dt)
 	rail_show=max(0.0,rail_show-dt)
 	attack_kick=max(0.0,attack_kick-dt)
@@ -979,7 +1074,9 @@ func tick(dt,direction):
 		else:
 			m.p=m.p.move_toward(pos,v*dt)
 		if pos.distance_to(m.p)<[19,17,25,34,32][m.kind]:
-			hurt([12,9,20,26,18][m.kind]+threat())
+			var contact=[12,9,20,26,18][m.kind]
+			if m.kind==3: contact=boss_damage(contact)
+			hurt(contact+threat())
 			if mode!="run": return
 	for shot in shots.duplicate():
 		shot.p+=shot.v*dt
@@ -1004,7 +1101,7 @@ func tick(dt,direction):
 		elif pos.distance_to(b.p)<14:
 			bullets.erase(b)
 			effects.append([b.p,b.p+b.v.normalized()*10,Color("ff9bd0"),0.12])
-			hurt(BULLET_DAMAGE)
+			hurt(b.get("damage",BULLET_DAMAGE) if b.has("energy") else BULLET_DAMAGE)
 			if mode!="run": return
 	for drop in drops.duplicate():
 		if pos.distance_to(drop[0])<78+gear[0]*58+40*bonus("pull") or (left==0 and mobs.is_empty()):
@@ -1459,6 +1556,58 @@ func marker(target,color):
 	draw_circle(base+unit*4,10,Color(DARK,0.8))
 	draw_colored_polygon(PackedVector2Array([tip,base+wing,base-wing]),color)
 
+func loot_card_rect():
+	var lower=LOOT_CARD_Y
+	var upper=50.0
+	var candidates=[
+		Rect2(LOOT_CARD_X,lower,LOOT_CARD_W,LOOT_CARD_H),Rect2(LOOT_CARD_X,upper,LOOT_CARD_W,LOOT_CARD_H),
+		Rect2(16.0,lower,LOOT_CARD_W,LOOT_CARD_H),Rect2(284.0,lower,LOOT_CARD_W,LOOT_CARD_H),
+		Rect2(16.0,upper,LOOT_CARD_W,LOOT_CARD_H),Rect2(284.0,upper,LOOT_CARD_W,LOOT_CARD_H),
+	]
+	var occupied=[]
+	var hero_screen=(pos-cam)*ZOOM
+	occupied.append(Rect2(hero_screen-Vector2(24,24),Vector2(48,48)))
+	for m in mobs:
+		if m.kind==3:
+			var boss_screen=(m.p-cam)*ZOOM
+			occupied.append(Rect2(boss_screen-Vector2(40,40),Vector2(80,80)))
+	for candidate in candidates:
+		var free=true
+		for area in occupied:
+			if candidate.intersects(area):
+				free=false
+				break
+		if free: return candidate
+	return null
+
+func draw_loot_notice():
+	if loot_current.is_empty(): return
+	var raw=loot_alpha()
+	var fade=raw*raw*(3.0-2.0*raw)
+	if fade<=0.0: return
+	var card=loot_card_rect()
+	if card==null: return
+	var x=card.position.x
+	var y=card.position.y-(1.0-fade)*8.0
+	var w=card.size.x
+	var h=card.size.y
+	var color=loot_current["color"]
+	rect(x+3,y+4,w,h,Color(0,0,0,0.30*fade))
+	rect(x,y,w,h,Color("0b1a29",0.96*fade))
+	draw_rect(Rect2(x,y,w,h),Color(color,0.8*fade),false,2.0)
+	rect(x,y,4,h,Color(color,fade))
+	var ix=x+12
+	var iy=y+6
+	rect(ix,iy,60,46,Color("091622",fade))
+	draw_rect(Rect2(ix,iy,60,46),Color(color,0.55*fade),false,1.0)
+	if loot_current["type"]=="weapon":
+		draw_weapon_icon(loot_current["id"],Vector2(ix+30,iy+23),fade)
+	else:
+		draw_item_icon(loot_current["id"],Vector2(ix+30,iy+23),false,fade)
+	label(x+82,y+24,loot_current["name"],20,Color(color,fade),0)
+	label(x+w-16,y+23,"%s   %s"%[loot_current["rarity"],loot_current["badge"]],13,Color(color,fade),1)
+	label(x+82,y+46,loot_current["bonus"],14,Color(WHITE,0.9*fade),0)
+
 func arena_hud():
 	for box in boxes: marker(box,GOLD)
 	for m in mobs:
@@ -1492,9 +1641,10 @@ func arena_hud():
 		label(480,526,notice,16,note_color,0.5)
 	if gear[1] and gear[2]: label(31,94,"ЛЕДЯНАЯ БУРЯ",14,CYAN)
 	weapon_slots()
+	draw_loot_notice()
 
-func draw_item_icon(i,p,dim):
-	var a = 0.34 if dim else 1.0
+func draw_item_icon(i,p,dim,fade=1.0):
+	var a = (0.34 if dim else 1.0)*fade
 	if i==0:
 		var c = p+Vector2(0,2)
 		var outline = Color(DARK,a)
@@ -1604,7 +1754,7 @@ func draw_item_icon(i,p,dim):
 			var c=p+Vector2(off,0)
 			draw_polyline(PackedVector2Array([c+Vector2(-4.5,-7),c+Vector2(3,0),c+Vector2(-4.5,7)]),Color("ffe066",a),2.8)
 
-func draw_weapon_icon(id,p):
+func draw_weapon_icon(id,p,fade=1.0):
 	var rows=WEAPON_ROWS[id]
 	var pal=WEAPON_PALETTES[id]
 	var px=3
@@ -1614,7 +1764,8 @@ func draw_weapon_icon(id,p):
 		var row=rows[yy]
 		for xx in row.length():
 			if row[xx]!=".":
-				rect(x0+xx*px,y0+yy*px,px,px,pal[int(row[xx])])
+				var c=pal[int(row[xx])]
+				rect(x0+xx*px,y0+yy*px,px,px,Color(c,fade))
 
 func draw_held_weapon(p,ang,id,px=2):
 	var rows=WEAPON_ROWS[id]
@@ -1917,7 +2068,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.6",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.6.1",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)

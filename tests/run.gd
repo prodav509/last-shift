@@ -88,6 +88,104 @@ func check():
 	assert(g.mode=="dead" and not g.inventory_open)
 	g.start()
 	assert(not g.inventory_open and g.owned_items()==0)
+	# Цена ящика 0.6.1: целая, 7 монет в начале забега и +15 после каждого открытия.
+	g.start()
+	assert(g.price()==7 and typeof(g.price())==TYPE_INT and g.money(g.price())=="7")
+	g.left=0
+	g.mobs.clear()
+	g.drops.clear()
+	g.coins=6
+	g.boxes=[g.pos]
+	g.buy()
+	assert(g.opened==0 and g.price()==7 and g.boxes.size()==1 and g.coins==6)
+	g.coins=1000
+	var prices=[7,22,37,52,67,82,97]
+	for i in prices.size():
+		g.boxes=[g.pos]
+		var before_coins=g.coins
+		assert(g.price()==prices[i] and typeof(g.price())==TYPE_INT and g.money(g.price())==str(prices[i]))
+		g.buy()
+		assert(g.opened==i+1 and g.coins==before_coins-prices[i])
+		if g.pending_weapon>=0: g.resolve_weapon(2)
+		for row in g.boxes: assert(g.money(g.price())==str(g.price()) and not g.money(g.price()).contains(","))
+	assert(g.price()==112)
+	g.start()
+	assert(g.price()==7 and g.opened==0 and g.coins==7)
+	# Уведомления о луте: верхняя очередь, данные карточки, плавный показ около трёх секунд.
+	var found_item=false
+	for trial_seed in range(1,40):
+		g.start()
+		g.left=0
+		g.mobs.clear()
+		g.note_time=0.0
+		g.coins=1000
+		g.pos=g.boxes[0]
+		seed(trial_seed)
+		g.buy()
+		if g.pending_weapon>=0: g.resolve_weapon(g.weapons.find(g.pending_weapon))
+		if not g.loot_current.is_empty() and g.loot_current["type"]=="item":
+			found_item=true
+			break
+	assert(found_item and g.note_time==0.0)
+	var card=g.loot_current.duplicate()
+	assert(card["name"]==g.LOOT[card["id"]] and card["color"]==[g.WHITE,g.WHITE,g.CYAN,Color("d89aff")][int(card["badge"].substr(1))])
+	assert(card["rarity"] in ["ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"] and card["badge"].begins_with("+"))
+	assert(card["bonus"].begins_with("+") and card["bonus"].length()>5)
+	assert(is_equal_approx(g.LOOT_SHOW_TIME,3.0) and g.loot_feed.is_empty() and g.loot_elapsed==0.0)
+	g.update_loot(0.12)
+	assert(is_equal_approx(g.loot_alpha(),0.5))
+	g.update_loot(0.12)
+	assert(is_equal_approx(g.loot_alpha(),1.0))
+	g.queue_redraw()
+	await process_frame
+	assert(g.loot_card_rect().position==Vector2(g.LOOT_CARD_X,g.LOOT_CARD_Y))
+	g.pos=Vector2(g.WORLD_W/2.0,180.0)
+	g.update_camera()
+	assert(g.loot_card_rect().position.y==50.0)
+	g.pos=Vector2(g.WORLD_W/2.0,g.WORLD_H/2.0)
+	g.update_camera()
+	g.mobs=[{"kind":3,"p":g.cam+Vector2(480.0/g.ZOOM,150.0/g.ZOOM)}]
+	assert(g.loot_card_rect().position.y==50.0)
+	g.mobs.clear()
+	var second=card.duplicate()
+	second["name"]="Вторая находка"
+	g.enqueue_loot(second)
+	assert(g.loot_current["name"]==card["name"] and g.loot_feed.size()==1)
+	g.update_loot(2.4)
+	assert(g.loot_alpha()>0.0 and g.loot_alpha()<1.0 and g.loot_current["name"]==card["name"])
+	g.queue_redraw()
+	await process_frame
+	g.update_loot(0.4)
+	assert(g.loot_current["name"]=="Вторая находка" and g.loot_feed.is_empty() and g.loot_elapsed==0.0)
+	g.update_loot(0.24)
+	assert(is_equal_approx(g.loot_alpha(),1.0))
+	g.update_loot(3.0)
+	assert(g.loot_current.is_empty() and g.loot_alpha()==0.0 and g.note_time==0.0)
+	# У карточки оружия свой значок, редкость и изменение характеристик; все девять предметов дают текст бонусов.
+	var found_weapon=false
+	for trial_seed in range(1,80):
+		g.start()
+		g.left=0
+		g.mobs.clear()
+		g.note_time=0.0
+		g.coins=1000
+		g.pos=g.boxes[0]
+		seed(trial_seed)
+		g.buy()
+		if g.pending_weapon>=0: g.resolve_weapon(g.weapons.find(g.pending_weapon))
+		if not g.loot_current.is_empty() and g.loot_current["type"]=="weapon":
+			found_weapon=true
+			break
+	assert(found_weapon and g.loot_current["name"]==g.WEAPONS[g.loot_current["id"]])
+	assert(g.loot_current["bonus"].contains("Урон") and g.loot_current["badge"].begins_with("Ур."))
+	g.queue_redraw()
+	await process_frame
+	g.start()
+	for item in g.LOOT.size():
+		g.gear[item]+=1
+		var text=g.loot_item_bonus(item,1)
+		assert(text.begins_with("+") and text.length()>5)
+	g.start()
 	# Уровень: игра встаёт на паузу и предлагает три разных предмета.
 	g.left=0
 	g.drops=[[g.pos,8]]
@@ -426,7 +524,7 @@ func check():
 			assert(item>=0 and item<g.GENERAL_ITEMS)
 	seed(2024)
 	for trial in 140:
-		g.coins=2000
+		g.coins=g.price()
 		g.boxes=[g.pos]
 		var had_rail=g.rail_level>0
 		var mods_before=[g.gear[7],g.gear[8]]
@@ -515,10 +613,51 @@ func check():
 		g.tick(0.05,Vector2.ZERO)
 		if not g.bursts.is_empty(): break
 	assert(g.bursts.size()==1 and is_equal_approx(g.hp,dodge_hp))
+	# Боссы 0.6.1: здоровье и весь игровой урон усилены, растут от 5-й волны к финальной 20-й.
+	var boss_base_factors={5:1.55,10:1.65,15:1.60,20:1.55}
+	var previous_boss_hp=0.0
+	var previous_slam=0.0
+	var previous_cross=0.0
+	var previous_dash=0.0
+	var previous_energy=0.0
+	var previous_contact=0.0
+	var boss_hp_list=[]
+	var slam_list=[]
+	for boss_wave in [5,10,15,20]:
+		g.start()
+		g.left=0
+		g.mobs.clear()
+		g.bullets.clear()
+		g.wave=boss_wave
+		g.spawn(3)
+		var boss=g.mobs[0]
+		var old_boss_hp=410*g.wave_health_scale(boss_wave)*boss_base_factors[boss_wave]
+		assert(g.BOSS_HEALTH_BUFF[boss_wave]>1.0 and g.BOSS_DAMAGE_BUFF[boss_wave]>1.0)
+		assert(is_equal_approx(boss.life,old_boss_hp*g.BOSS_HEALTH_BUFF[boss_wave]))
+		assert(is_equal_approx(boss.max,boss.life) and boss.life>previous_boss_hp and boss.life>old_boss_hp)
+		previous_boss_hp=boss.life
+		boss_hp_list.append(boss.life)
+		var slam=g.boss_damage(28)
+		var cross=g.boss_damage(29)
+		var dash=g.boss_damage(32)
+		var energy=g.boss_damage(10.0)
+		var contact=g.boss_damage(26)
+		assert(slam>previous_slam and cross>previous_cross and dash>previous_dash and energy>previous_energy and contact>previous_contact)
+		assert(is_equal_approx(slam,round(28*g.BOSS_DAMAGE_BUFF[boss_wave]*10)/10.0))
+		previous_slam=slam
+		previous_cross=cross
+		previous_dash=dash
+		previous_energy=energy
+		previous_contact=contact
+		slam_list.append(slam)
+		g.energy_wave(boss)
+		assert(g.bullets.size()==12 and is_equal_approx(g.bullets[0]["damage"],energy))
+	assert(boss_hp_list[0]<boss_hp_list[1] and boss_hp_list[1]<boss_hp_list[2] and boss_hp_list[2]<boss_hp_list[3])
+	assert(slam_list[0]<slam_list[1] and slam_list[1]<slam_list[2] and slam_list[2]<slam_list[3])
 	g.record=0
 	g.boss10=false
 	g.hero=0
-	seed(42)
+	seed(11)
 	g.start()
 	var bosses=0
 	var last=0

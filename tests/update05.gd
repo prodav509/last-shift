@@ -26,12 +26,12 @@ func check():
 	for i in 3:
 		g.wave=i+1
 		g.begin_wave()
-		assert(g.price()==[7.0,7.56,8.12][i])
+		assert(g.price()==[7,22,37][i] and typeof(g.price())==TYPE_INT)
 		g.pos=g.boxes[0]
 		g.buy()
 		if g.pending_weapon>=0: g.resolve_weapon(2)
-		assert(g.price()==[7.56,8.12,8.68][i])
-	assert(g.coins==977.32)
+		assert(g.price()==[22,37,52][i])
+	assert(g.coins==934 and g.price()==52)
 	g.start()
 	assert(g.price()==7 and g.coins==7)
 	var doubles=0
@@ -134,11 +134,11 @@ func check():
 		g.boss_tick(m,0.5,100)
 		assert(m.aim==aim and g.hp==135)
 		g.boss_tick(m,0.41,100)
-		if w==5: assert(g.hp==107)
+		if w==5: assert(is_equal_approx(g.hp,135-g.boss_damage(28)))
 		if w==10:
 			assert(m.dash)
 			g.boss_tick(m,0.4,100)
-			assert(g.hp==103 and m.p==aim)
+			assert(is_equal_approx(g.hp,135-g.boss_damage(32)) and m.p==aim)
 		if w==15: assert(g.mobs.size()==4 and g.bullets.size()==12)
 		if w==20:
 			g.hit(m,m.max)
@@ -203,10 +203,11 @@ func check():
 		g.queue_redraw()
 		await process_frame
 		g.boss_tick(boss,0.91,100)
+		var zone_damage=g.boss_damage(29)
 		if entry[2]=="fan":
 			assert(g.bullets.size()==7 and g.hp==g.cap)
 		else:
-			assert(g.hp==g.cap-29)
+			assert(is_equal_approx(g.hp,g.cap-zone_damage))
 			assert(g.bursts.size()==(2 if entry[2]=="cross" else 5))
 			g.safe=0
 			boss.pattern=entry[1]
@@ -214,7 +215,7 @@ func check():
 			g.boss_tick(boss,0.1,100)
 			g.pos+=Vector2(80,80)
 			g.boss_tick(boss,0.91,100)
-			assert(g.hp==g.cap-29)
+			assert(is_equal_approx(g.hp,g.cap-zone_damage))
 	g.start()
 	for i in 20:
 		g.opened=i
