@@ -26,12 +26,12 @@ func check():
 	for i in 3:
 		g.wave=i+1
 		g.begin_wave()
-		assert(g.price()==[7,22,37][i] and typeof(g.price())==TYPE_INT)
+		assert(g.price()==[7,15,23][i] and typeof(g.price())==TYPE_INT)
 		g.pos=g.boxes[0]
 		g.buy()
 		if g.pending_weapon>=0: g.resolve_weapon(2)
-		assert(g.price()==[22,37,52][i])
-	assert(g.coins==934 and g.price()==52)
+		assert(g.price()==[15,23,31][i])
+	assert(g.coins==955 and g.price()==31)
 	g.start()
 	assert(g.price()==7 and g.coins==7)
 	var doubles=0
@@ -51,6 +51,24 @@ func check():
 			doubles+=1
 	print("18000 rolls: double ",doubles," rail ",rail," plasma ",plasma," basic ",basic)
 	assert(abs(doubles-3600)<240 and abs(rail-540)<100 and abs(plasma-1440)<140 and abs(basic-1620)<160)
+	# Шанс оружия на повышении уровня: один бросок на уровень, 1% / 3% / 96%, из ящиков шансы прежние.
+	assert(g.RAIL_DROP_RATE==0.03 and g.PLASMA_DROP_RATE==0.08)
+	var level_rail=0
+	var level_plasma=0
+	var level_normal=0
+	for i in 30000:
+		var specials=0
+		for value in g.roll_choices():
+			if value==g.CHOICE_WEAPON+3:
+				specials+=1
+				level_rail+=1
+			elif value==g.CHOICE_WEAPON+4:
+				specials+=1
+				level_plasma+=1
+		assert(specials<=1)
+		if specials==0: level_normal+=1
+	print("30000 level offers: rail ",level_rail," plasma ",level_plasma," normal ",level_normal)
+	assert(level_rail>220 and level_rail<380 and level_plasma>750 and level_plasma<1050 and level_normal>28000 and level_normal<29500)
 	for i in 3:
 		g.level_choices=[4,0,1]
 		g.offers=[["blade","saw_crit"],["pull"],["slow"]]
@@ -102,7 +120,9 @@ func check():
 	press(g,KEY_2)
 	assert(g.weapons==[4,1] and g.rail_level==0)
 	for i in 100:
-		for item in g.roll_choices(): assert(item<7)
+		for item in g.roll_choices():
+			if item>=g.CHOICE_WEAPON: continue
+			assert(item<7)
 	g.offer_weapon(3)
 	press(g,KEY_1)
 	assert(g.weapons==[3,1] and is_equal_approx(g.weapon_damage(3,1),57*0.93))
@@ -224,5 +244,5 @@ func check():
 		g.buy()
 		assert(g.coins==0 and g.opened==i+1)
 		if g.pending_weapon>=0: g.resolve_weapon(2)
-	print("0.6 OK")
+	print("0.6.2 OK")
 	quit(0)

@@ -176,7 +176,7 @@ var wave = 1
 var coins = 0
 var kills = 0
 var level = 1
-var xp = 0
+var xp = 0.0
 var left = 0
 var spawn_cd = 0.0
 var gun:
@@ -228,6 +228,9 @@ const LOOT_CARD_H=58.0
 const LOOT_SHOW_TIME=3.0
 const LOOT_FADE_IN=0.24
 const LOOT_FADE_OUT=0.42
+const XP_WAVE_STEP=0.02
+const XP_BASE=[0.75,0.80,1.60,8.00,3.00]
+const CHOICE_WEAPON=10
 const BONUS_POOLS=[
 	["pull","extra"],["frost","ice_damage","ice_crit","slow"],
 	["volt","reach","links"],["haste","amplify"],
@@ -388,6 +391,16 @@ func wave_spawn_delay():
 func brute_chance():
 	if wave<11: return 0.0
 	return min(0.24,0.06+0.02*(wave-11))
+
+func xp_wave_scale(w):
+	return 1.0+XP_WAVE_STEP*(w-1)
+
+func enemy_xp(kind,w=0):
+	if w<=0: w=wave
+	return XP_BASE[kind]*xp_wave_scale(w)
+
+func xp_need():
+	return level+6
 
 func update_camera():
 	cam=Vector2(clamp(pos.x-VIEW_W/2.0,0.0,WORLD_W-VIEW_W),clamp(pos.y-VIEW_H/2.0,0.0,WORLD_H-VIEW_H))
@@ -574,7 +587,7 @@ func _input(e):
 			elif PAUSE_EXIT.has_point(e.position): leave_to_menu()
 
 func price():
-	return 7+15*opened
+	return 7+8*opened
 
 func money(value):
 	return ("%d" % int(value)) if is_equal_approx(value,round(value)) else ("%.2f"%value).replace(".",",")
@@ -610,6 +623,7 @@ func resolve_weapon(slot):
 	if slot==2:
 		pending_weapon=-1
 		notify("Оружие отклонено",GREY)
+		if pending_choices>0: open_level_choice()
 		return
 	if duplicate and slot!=weapons.find(id): return
 	pending_weapon=-1
@@ -631,6 +645,7 @@ func resolve_weapon(slot):
 		"bonus":weapon_loot_bonus(id,old_rank,new_rank,not duplicate),
 	})
 	sound(4)
+	if pending_choices>0: open_level_choice()
 
 func buy():
 	if pending_weapon>=0 or not level_choices.is_empty(): return
@@ -673,24 +688,38 @@ func choice_key(k):
 	elif k in [KEY_ENTER,KEY_SPACE,KEY_E]:
 		choose_item(choice_cursor)
 
-func roll_choices():
+func roll_choices(force_roll=-1.0):
+	var roll=force_roll if force_roll>=0.0 else randf()
+	var weapon=-1
+	if roll<0.01: weapon=3
+	elif roll<0.04: weapon=4
 	var pool_size = 9 if rail_level>0 else GENERAL_ITEMS
 	var pool = range(pool_size)
 	pool.shuffle()
-	return pool.slice(0,3)
+	var choices=pool.slice(0,3)
+	if weapon>=0:
+		choices[randi()%3]=CHOICE_WEAPON+weapon
+	return choices
 
 func open_level_choice():
 	if pending_choices<=0 or not level_choices.is_empty(): return
 	pending_choices-=1
 	level_choices=roll_choices()
 	offers.clear()
-	for item in level_choices: offers.append(roll_bonus(item))
+	for item in level_choices: offers.append([] if item>=CHOICE_WEAPON else roll_bonus(item))
 	choice_cursor=0
 	sound(3)
 
 func choose_item(i):
 	if level_choices.is_empty() or i<0 or i>=level_choices.size(): return
-	var item=level_choices[i]
+	var choice=level_choices[i]
+	if choice>=CHOICE_WEAPON:
+		level_choices.clear()
+		choice_cursor=0
+		upgrades+=1
+		offer_weapon(choice-CHOICE_WEAPON)
+		return
+	var item=choice
 	gear[item]+=1
 	upgrades+=1
 	for key in offers[i]:
@@ -801,7 +830,7 @@ func hit(m,damage):
 		mobs.erase(m)
 		kills+=1
 		if m.kind==3 and wave==10: unlock_mercenary()
-		drops.append([m.p,8 if m.kind==3 else (4 if m.kind==4 else (2 if m.kind==2 else 1))])
+		drops.append([m.p,8 if m.kind==3 else (4 if m.kind==4 else (2 if m.kind==2 else 1)),enemy_xp(m.kind,wave)])
 		for i in 5:
 			effects.append([m.p,m.p+Vector2.RIGHT.rotated(randf()*TAU)*randf_range(8,24),RED,0.16])
 
@@ -1111,13 +1140,14 @@ func tick(dt,direction):
 				var amount=drop[1]+int(resources/10.0)
 				resources%=10
 				coins=round((coins+amount)*100)/100.0
-				xp+=amount
+				var xp_gain=drop[2] if drop.size()>2 else float(drop[1])
+				xp+=xp_gain*(1.0+0.10*bonus("extra"))
 				hp=min(cap,hp+(PICKUP_HEAL*gear[5]+0.12*bonus("heal"))*(1-0.065*threat()))
 
 				drops.erase(drop)
 				sound(1)
-				while xp>=level+6:
-					xp-=level+6
+				while xp>=xp_need():
+					xp-=xp_need()
 					level+=1
 					cap+=4
 					hp=min(cap,hp+LEVEL_HEAL+6*bonus("recovery"))
@@ -1560,9 +1590,10 @@ func loot_card_rect():
 	var lower=LOOT_CARD_Y
 	var upper=50.0
 	var candidates=[
-		Rect2(LOOT_CARD_X,lower,LOOT_CARD_W,LOOT_CARD_H),Rect2(LOOT_CARD_X,upper,LOOT_CARD_W,LOOT_CARD_H),
-		Rect2(16.0,lower,LOOT_CARD_W,LOOT_CARD_H),Rect2(284.0,lower,LOOT_CARD_W,LOOT_CARD_H),
+		Rect2(LOOT_CARD_X,upper,LOOT_CARD_W,LOOT_CARD_H),
 		Rect2(16.0,upper,LOOT_CARD_W,LOOT_CARD_H),Rect2(284.0,upper,LOOT_CARD_W,LOOT_CARD_H),
+		Rect2(LOOT_CARD_X,lower,LOOT_CARD_W,LOOT_CARD_H),
+		Rect2(16.0,lower,LOOT_CARD_W,LOOT_CARD_H),Rect2(284.0,lower,LOOT_CARD_W,LOOT_CARD_H),
 	]
 	var occupied=[]
 	var hero_screen=(pos-cam)*ZOOM
@@ -1588,7 +1619,7 @@ func draw_loot_notice():
 	var card=loot_card_rect()
 	if card==null: return
 	var x=card.position.x
-	var y=card.position.y-(1.0-fade)*8.0
+	var y=card.position.y+(1.0-fade)*8.0
 	var w=card.size.x
 	var h=card.size.y
 	var color=loot_current["color"]
@@ -1618,7 +1649,7 @@ func arena_hud():
 	rect(18,29,170*max(0,hp)/cap,7,RED)
 	label(212,21,"УРОВЕНЬ   %d"%level,14,CYAN)
 	rect(212,29,112,7,Color("223845"))
-	rect(212,29,112.0*xp/(level+6),7,CYAN)
+	rect(212,29,112.0*xp/xp_need(),7,CYAN)
 	var boss=null
 	for enemy in mobs:
 		if enemy.kind==3:
@@ -1937,13 +1968,15 @@ func wrap_text(s,max_width,size):
 	if line!="": lines.append(line)
 	return lines
 
-func level_card(slot,item,chosen):
+func level_card(slot,choice,chosen):
 	var r=LEVEL_CARDS[slot]
 	var x=r.position.x
 	var y=r.position.y
 	var w=r.size.x
 	var h=r.size.y
-	var tint=ITEM_COLORS[item]
+	var is_weapon=choice>=CHOICE_WEAPON
+	var id=choice-CHOICE_WEAPON if is_weapon else choice
+	var tint=weapon_color(id) if is_weapon else ITEM_COLORS[choice]
 	var edge=0.9 if chosen else 0.4
 	if chosen:
 		rect(x-3,y-3,w+6,h+6,Color(tint,0.10))
@@ -1966,13 +1999,24 @@ func level_card(slot,item,chosen):
 	glow(Vector2(cx,cy),44 if chosen else 30,tint)
 	rect(cx-34,cy-34,68,68,Color("091724"))
 	draw_rect(Rect2(cx-34,cy-34,68,68),Color(tint,edge),false,1)
-	draw_item_icon(item,Vector2(cx,cy),false)
-	label(cx,y+128,LOOT[item],21 if item==8 else 25,WHITE if chosen else Color("dbe7ef"),0.5)
-	var old=gear[item]
-	var preview="Новый предмет  →  +1" if old==0 else "Сейчас +%d  →  станет +%d"%[old,old+1]
-	label(cx,y+153,preview,15,tint,0.5)
-	for j in offers[slot].size():
-		label(cx,y+174+j*19,BONUS_LABELS[offers[slot][j]],14,WHITE,0.5)
+	if is_weapon:
+		draw_weapon_icon(id,Vector2(cx,cy))
+		label(cx,y+128,WEAPONS[id],23 if id==4 else 25,tint.lightened(0.25) if chosen else Color("dfe9f2"),0.5)
+		var owned=weapons.has(id)
+		var old=ranks[id]
+		var target=max(1,old+int(owned))
+		var preview=("Новое оружие  →  Ур. %d"%target) if not owned else ("Сейчас +%d  →  станет +%d"%[old,target])
+		label(cx,y+153,preview,15,tint,0.5)
+		label(cx,y+174,gun_stats(id,target),13,WHITE if chosen else Color("c3d3de"),0.5)
+		label(cx,y+194,"Оружие из повышения уровня",12,Color(tint,0.9),0.5)
+	else:
+		draw_item_icon(choice,Vector2(cx,cy),false)
+		label(cx,y+128,LOOT[choice],21 if choice==8 else 25,WHITE if chosen else Color("dbe7ef"),0.5)
+		var old=gear[choice]
+		var preview="Новый предмет  →  +1" if old==0 else "Сейчас +%d  →  станет +%d"%[old,old+1]
+		label(cx,y+153,preview,15,tint,0.5)
+		for j in offers[slot].size():
+			label(cx,y+174+j*19,BONUS_LABELS[offers[slot][j]],14,WHITE,0.5)
 
 	if chosen:
 		rect(x+12,y+h-37,w-24,26,Color(tint,0.16))
@@ -1986,7 +2030,7 @@ func level_offer():
 	glow(Vector2(480,92),215,GOLD)
 	label(480,52,"СКЛАД  07   /   ПОВЫШЕНИЕ УРОВНЯ",13,Color("93afc2"),0.5)
 	label(480,112,"НОВЫЙ УРОВЕНЬ  %d"%level,42,GOLD,0.5)
-	label(480,147,"Выбери один предмет — он отправится в инвентарь",17,Color("c3d3de"),0.5)
+	label(480,147,"Выбери одну награду — предмет или оружие",17,Color("c3d3de"),0.5)
 	for slot in range(level_choices.size()):
 		level_card(slot,level_choices[slot],slot==choice_cursor)
 	label(480,463,"1 – 3   выбрать      •      ← →   двигать выбор      •      ENTER   взять",14,GREY,0.5)
@@ -2068,7 +2112,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.6.1",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.6.2",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)
