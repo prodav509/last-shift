@@ -286,7 +286,7 @@ func check():
 	assert(g.choice_cursor==1)
 	press(g,KEY_2)
 	assert(g.level_choices.is_empty())
-	for i in 9:
+	for i in g.LOOT.size():
 		assert(g.gear[i]==before_upgrade[i]+(1 if i==offered[1] else 0))
 	# Второй выбор: стрелка влево зацикливается, выбор можно сделать мышкой.
 	g.xp=g.level+6-1
@@ -301,7 +301,7 @@ func check():
 	assert(g.choice_cursor==2)
 	click(g,Vector2(762,299))
 	assert(g.level_choices.is_empty())
-	for i in 9:
+	for i in g.LOOT.size():
 		assert(g.gear[i]==before_mouse[i]+(1 if i==offered_mouse[2] else 0))
 	# Аптечка лечит по 0.095 за уровень, новый уровень — +8 HP и +4 к запасу.
 	g.start()
@@ -355,10 +355,7 @@ func check():
 	g.pending_choices=1
 	g.upgrades=0
 	press(g,KEY_1)
-	assert(g.pending_weapon==4 and g.weapons==[0,4] and g.upgrades==1 and g.level_choices.is_empty())
-	g.resolve_weapon(0)
-	assert(g.pending_weapon==4 and g.ranks[4]==1)
-	g.resolve_weapon(1)
+	assert(g.upgrades==1)
 	assert(g.pending_weapon==-1 and g.weapons==[0,4] and g.ranks[4]==2 and g.pending_choices==0 and g.level_choices.size()==3)
 	# Новая плазма при двух занятых слотах: отказ сохраняет оба оружия, замена разрешена только в выбранный слот.
 	g.start()
@@ -496,7 +493,7 @@ func check():
 	assert(g.hero==1)
 	click(g,Vector2(200,456))
 	assert(g.mode=="run" and g.hero==1)
-	assert(g.cap==135 and g.hp==135 and g.gear==[0,0,0,0,0,0,0,0,0])
+	assert(g.cap==135 and g.hp==135 and g.gear==[0,0,0,0,0,0,0,0,0,0])
 	g.queue_redraw()
 	await process_frame
 	# Сохранение прогресса: убийства и победа над боссом 10-й волны переживают перезапуск.
@@ -665,7 +662,7 @@ func check():
 	for trial in 60:
 		for item in g.roll_choices():
 			if item>=g.CHOICE_WEAPON: continue
-			assert(item>=0 and item<g.GENERAL_ITEMS)
+			assert(item in g.STANDARD_POOL)
 	seed(2024)
 	for trial in 140:
 		g.coins=g.price()
@@ -689,7 +686,7 @@ func check():
 		for item in g.roll_choices():
 			if item>=g.CHOICE_WEAPON: continue
 			assert(item>=0 and item<g.LOOT.size())
-			if item>=g.GENERAL_ITEMS: mod_offers+=1
+			if item in [7,8]: mod_offers+=1
 	assert(mod_offers>0)
 	g.gear[7]=2
 	g.gear[8]=3
@@ -803,7 +800,7 @@ func check():
 	g.record=0
 	g.boss10=false
 	g.hero=0
-	seed(2)
+	seed(3)
 	g.start()
 	var bosses=0
 	var last=0

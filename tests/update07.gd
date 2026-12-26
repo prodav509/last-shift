@@ -50,6 +50,7 @@ func check():
 		if w.rng.randf()<w.CHANCE:
 			w.rng.seed=n
 			break
+	g.wave=5
 	g.coins=7
 	g.buy()
 	assert(g.opened==1 and w.count_parts(0)==1 and w.rewards.size()==1)
@@ -67,19 +68,33 @@ func check():
 	for id in 3:
 		g.hero=id
 		g.start()
-		g.kills=99
-		g.spawn(0)
-		g.hit(g.mobs.back(),999)
+		assert(w.brutes==0 and w.shooters==0)
+		for n in [160,6,20][id]:
+			g.spawn([0,4,2][id])
+			g.hit(g.mobs.back(),999)
 		assert(w.owned[id] & 1)
-		g.opened=4
-		g.boxes=[g.pos]
-		g.coins=100
-		g.buy()
+		if id==0:
+			g.opened=6
+			g.boxes=[g.pos]
+			g.coins=100
+			g.buy()
+		elif id==1:
+			g.kills=199
+			g.spawn(0)
+			g.hit(g.mobs.back(),999)
+		else:
+			g.level=17
+			g.drops=[[g.pos,0,g.xp_need()]]
+			g.tick(0.01,Vector2.ZERO)
 		assert(w.owned[id] & 2)
-		for wave in [5,10,15]:
+		g.opened=12
+		for wave in [5,10,15,20]:
 			g.wave=wave
 			g.spawn(3)
-			g.hit(g.mobs.back(),999999)
+			var m=g.mobs.back()
+			m.p=g.pos+Vector2.RIGHT*100
+			if wave==20: m.phase=2
+			g.hit(m,999999)
 		assert(w.count_parts(id)==5)
 		var prev=w.rewards.size()
 		w.unlock(g,2,"test")

@@ -2,7 +2,7 @@ extends RefCounted
 
 const BUTTON=Rect2(541,469,343,46)
 const BACK=Rect2(789,24,135,38)
-const CHANCE=0.07
+const CHANCE=0.05
 const COLORS=[Color("66e5e0"),Color("94e398"),Color("ffba50"),Color("ff7782"),Color("87beff")]
 const LIGHT=["Лёгкая рукоять","Лёгкое цевьё","Лёгкий приклад"]
 const AMMO=[
@@ -11,7 +11,13 @@ const AMMO=[
 	["Усиленные патроны","Бронебойные патроны","Скоростные патроны"]
 ]
 const EFFECT=["+8% к темпу стрельбы","+5% к скорости ходьбы","+10% урона","+25% урона боссам","+14% к темпу стрельбы"]
-const TASK=["100 убийств за смену","5 ящиков за смену","Победить Надзирателя","Победить Тарана","Победить Призывателя"]
+const TASK=[
+	["160 убийств","Открыть 7 ящиков","Босс 5 • 4 ящика","Босс 10 • 60% ОЗ","Босс 15 • 12 ящиков"],
+	["Убить 6 Громил","200 убийств","Босс 5 • вблизи (≤120)","Босс 10 • 8 ящиков","Босс 15 • 50% ОЗ"],
+	["Убить 20 стрелков","Достичь 18 уровня","Босс 5 • 70% ОЗ","Босс 10 • 20 стрелков","Победить Ядро"]
+]
+var brutes=0
+var shooters=0
 const AMMO_MASK=28
 var owned=[0,0,0]
 var active=[0,0,0]
@@ -44,15 +50,40 @@ func installed(id,part):
 
 func unlock(g,part,source):
 	var id=g.hero
+	if not g.hero_unlocked(id): return
 	if owned[id] & (1<<part): return
 	owned[id]|=1<<part
 	save(g)
 	rewards.append([id,part,source])
 	g.sound(4)
 
+func begin_run():
+	rewards.clear()
+	brutes=0
+	shooters=0
+
+func killed(g,m):
+	if m.kind==4: brutes+=1
+	if m.kind==2: shooters+=1
+	if (g.hero==0 and g.kills==160) or (g.hero==1 and brutes>=6) or (g.hero==2 and shooters>=20):
+		unlock(g,0,"ДОСТИЖЕНИЕ")
+	if g.hero==1 and g.kills==200: unlock(g,1,"ДОСТИЖЕНИЕ")
+	if m.kind!=3: return
+	var life=float(g.hp)/g.cap
+	match g.wave:
+		5:
+			if [g.opened>=4,g.pos.distance_to(m.p)<=120,life>=0.7][g.hero]: unlock(g,2,"ДОСТИЖЕНИЕ")
+		10:
+			if [life>=0.6,g.opened>=8,shooters>=20][g.hero]: unlock(g,3,"ДОСТИЖЕНИЕ")
+		15:
+			if [g.opened>=12,life>=0.5,false][g.hero]: unlock(g,4,"ДОСТИЖЕНИЕ")
+		20:
+			if g.hero==2: unlock(g,4,"ДОСТИЖЕНИЕ")
+
 func box_reward(g):
-	if g.opened==5: unlock(g,1,"ДОСТИЖЕНИЕ")
-	if rng.randf()>=CHANCE: return
+	if not g.hero_unlocked(g.hero): return
+	if g.hero==0 and g.opened==7: unlock(g,1,"ДОСТИЖЕНИЕ")
+	if g.wave<5 or rng.randf()>=CHANCE: return
 	var missing=[]
 	for part in 5:
 		if not (owned[g.hero] & (1<<part)): missing.append(part)
@@ -76,6 +107,7 @@ func damage(id,boss=false):
 	return 1.0
 
 func toggle(g):
+	if not g.hero_unlocked(gun): return
 	var bit=1<<cursor
 	if not (owned[gun] & bit): return
 	if active[gun] & bit: active[gun]^=bit
@@ -153,11 +185,19 @@ func draw(g):
 		g.draw_rect(r,g.CYAN if sel else line,false,1)
 		g.draw_weapon_icon(i,r.position+Vector2(42,22))
 		g.label(r.position.x+85,112,g.HERO_WEAPON[i],18,g.WHITE if sel else g.GREY)
-		g.label(r.end.x-14,112,"%d/5"%count_parts(i),15,g.CYAN if sel else g.GREY,1)
+		g.label(r.end.x-14,112,"%d/5"%count_parts(i) if g.hero_unlocked(i) else "Закрыто",15,g.CYAN if sel else g.GREY,1)
 	g.rect(36,147,337,314,panel)
 	g.rect(48,159,313,151,Color("284457"))
 	for i in 15: g.rect(58+i*21,160,1,149,Color("385970"))
 	for i in 7: g.rect(49,171+i*21,311,1,Color("385970"))
+	if not g.hero_unlocked(gun):
+		g.draw_weapon_icon(gun,Vector2(204,234),0.38,12)
+		g.label(204,359,g.HERO[gun].to_upper(),19,g.GOLD,0.5)
+		g.label(204,402,"Убей 150 врагов суммарно" if gun==1 else "Победи босса 10-й волны",17,g.WHITE,0.5)
+		g.label(657,272,"ОРУЖИЕ ЗАКРЫТО",28,g.GREY,0.5)
+		g.label(657,315,"Сначала открой героя, чтобы получать детали.",16,g.WHITE,0.5)
+		g.label(36,519,"A / D   Оружие       ESC   Назад",15,g.CYAN)
+		return
 	g.draw_weapon_icon(gun,Vector2(204,234),1.0,12)
 	g.label(54,338,g.HERO[gun].to_upper(),18,g.GOLD)
 	var selected=0
@@ -183,7 +223,7 @@ func draw(g):
 		g.label(454,y+24,part_name(gun,i),17,g.WHITE)
 		g.label(454,y+45,EFFECT[i],14,c)
 		g.label(910,y+24,("СНЯТЬ" if on else "УСТАНОВИТЬ") if known else "ЗАКРЫТО",13,(g.CYAN if on else g.GOLD) if known else g.GREY,1)
-		g.label(910,y+45,("Установлено" if on else "В наличии") if known else TASK[i],13,g.WHITE if known else g.GREY,1)
-	g.label(36,490,"Выполни цель за выбранного героя или найди деталь в ящике. Шанс дополнительной находки — %d%%."%roundi(CHANCE*100),15,g.GREY)
+		g.label(910,y+45,("Установлено" if on else "В наличии") if known else TASK[gun][i],13,g.WHITE if known else g.GREY,1)
+	g.label(36,490,"Цели на одну смену за этого героя. Процент ОЗ — при убийстве босса. С 5-й волны шанс детали в ящике — %d%%."%roundi(CHANCE*100),15,g.GREY)
 	g.label(36,519,"A / D   Оружие       W / S   Деталь       ENTER   Установить или снять",15,g.CYAN)
 	g.label(923,519,"Автосохранение",14,g.GREY,1)
