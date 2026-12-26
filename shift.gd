@@ -154,8 +154,8 @@ const SHIELD=9
 const SHIELD_UNIT=8
 const MAX_LEVEL=20
 const COMBAT_ITEMS=[1,2,4,SHIELD]
-const SHIELD_RECHARGE_DELAY=3.0
-const SHIELD_REFILL_TIME=8.0
+const SHIELD_RECHARGE_DELAY=5.0
+const SHIELD_REFILL_TIME=25.0
 const STANDARD_POOL=[0,1,2,3,4,5,6,SHIELD]
 var shield=0.0
 var shield_delay=0.0
@@ -163,7 +163,7 @@ const MAX_WAVES = 20
 const BOSS_WAVES = [5,10,15,20]
 const LATE_COUNT_PER_WAVE = 2
 const LATE_HEALTH_COEF = 0.15
-const LATE_SPEED_PER_WAVE = 14.0
+const LATE_SPEED_PER_WAVE = 16.0
 const SPAWN_BASE_FLOOR = 0.12
 const SPAWN_FLOOR = 0.10
 const BRUTE_FIRST = 3.2
@@ -178,11 +178,16 @@ const BRUTE_SWEEP_RADIUS=116.0
 const BRUTE_SWEEP_HALF=1.10
 const BRUTE_SWEEP_DAMAGE=22.0
 const BRUTE_LEAD_TIME=0.9
-const BACKPACK_DAMAGE=2.4
-const BACKPACK_LEVEL_DAMAGE=0.12
-const BACKPACK_INTERVAL=0.30
+const BACKPACK_DAMAGE=0.68
+const BACKPACK_LEVEL_DAMAGE=0.034
+const BACKPACK_INTERVAL=0.085
 const BACKPACK_RANGE=270.0
 const BACKPACK_SHOT_SPEED=520.0
+const HEART_NORMAL_CHANCE=0.02
+const HEART_BRUTE_CHANCE=0.03
+const HEART_NORMAL_HEAL=0.05
+const HEART_BRUTE_HEAL=0.10
+const HEART_PICKUP_RADIUS=40.0
 const SLOT_BACK=Rect2(742,432,66,60)
 const PICKUP_HEAL = 0.095
 const PICKUP_HEAL_BONUS = 0.12
@@ -261,7 +266,7 @@ const BLUE=Color("50acff")
 const PLASMA_DROP_RATE=0.08
 const BOSS_NAMES={5:"НАДЗИРАТЕЛЬ",10:"ТАРАН",15:"ПРИЗЫВАТЕЛЬ",20:"ЯДРО СКЛАДА"}
 const BOSS_HEALTH_BUFF={5:1.38,10:1.33,15:1.43,20:1.38}
-const BOSS_DAMAGE_BUFF={5:1.15,10:1.16,15:1.18,20:1.20}
+const BOSS_DAMAGE_BUFF={5:1.22,10:1.25,15:1.30,20:1.38}
 const BOSS_ENERGY_DAMAGE=10.0
 const BOSS_REWARD_WEIGHTS=[0.60,0.30,0.10]
 const BACKPACK_ID="backpack_minigun"
@@ -331,10 +336,19 @@ var kick_length=0.1
 var player_vel=Vector2.ZERO
 var boss_chests=[]
 var boss_trophies=[]
-var backpack_owned=false
+var hearts=[]
+var hearts_spawned=0
+var hearts_picked=0
+var heart_healed=0.0
+var heart_normal_dropped=0
+var heart_brute_dropped=0
+var heart_normal_picked=0
+var heart_brute_picked=0
+var back_item=""
 var backpack_cd=0.0
 var backpack_aim=Vector2.RIGHT
 var backpack_kick=0.0
+var backpack_alt=false
 var inventory_cursor=0
 
 func bonus(key):
@@ -446,10 +460,19 @@ func start():
 	player_vel=Vector2.ZERO
 	boss_chests.clear()
 	boss_trophies.clear()
-	backpack_owned=false
+	hearts.clear()
+	hearts_spawned=0
+	hearts_picked=0
+	heart_healed=0.0
+	heart_normal_dropped=0
+	heart_brute_dropped=0
+	heart_normal_picked=0
+	heart_brute_picked=0
+	back_item=""
 	backpack_cd=0.0
 	backpack_kick=0.0
 	backpack_aim=Vector2.RIGHT
+	backpack_alt=false
 	inventory_cursor=0
 	cap = HERO_HP[hero]
 	hp = cap
@@ -627,6 +650,7 @@ func finish(win):
 	loot_current = {}
 	loot_elapsed = 0.0
 	boss_chests.clear()
+	hearts.clear()
 	if win: unlock_mercenary()
 	bank_kills()
 	sound(4 if win else 2)
@@ -666,6 +690,7 @@ func leave_to_menu():
 	loot_current = {}
 	loot_elapsed = 0.0
 	boss_chests.clear()
+	hearts.clear()
 	rail_pop = 0.0
 	rail_show = 0.0
 
@@ -767,7 +792,7 @@ func roll_boss_reward(boss_wave,roll):
 func grant_boss_reward(id):
 	var info=BOSS_REWARD_INFO[id]
 	if id==BACKPACK_ID:
-		backpack_owned=true
+		back_item=id
 		enqueue_loot({"type":"backpack","id":id,"name":info["name"],"color":info["color"],"rarity":info["rarity"],"badge":info["badge"],"bonus":info["bonus"]})
 	else:
 		if not boss_trophies.has(id): boss_trophies.append(id)
@@ -938,7 +963,7 @@ func spawn(kind):
 	var life = [17,12,52,410,BRUTE_BASE_HP][kind]*wave_health_scale(wave)
 	if kind==3: life*={5:1.55,10:1.65,15:1.60,20:1.55}.get(wave,1.5)*BOSS_HEALTH_BUFF.get(wave,1.0)
 	var delay = SHOOT_FIRST if kind==2 else (BRUTE_FIRST if kind==4 else (2.25 if kind==3 else 2.5))
-	mobs.append({"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p,"stride":0.0,"lift":0.0,"phase":1,"pattern":0,"attack":"","dash":false,"batk":"","bdir":Vector2.RIGHT})
+	mobs.append({"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p,"stride":0.0,"lift":0.0,"phase":1,"pattern":0,"attack":"","dash":false,"batk":"","bdir":Vector2.RIGHT,"side":1.0 if int(p.x*0.13+p.y*0.07)%2==0 else -1.0,"ai_phase":fmod(p.x*0.017+p.y*0.011,TAU),"lunge":0.0,"ai_cd":0.6+fmod(abs(p.x*0.013+p.y*0.007),1.4)})
 
 func boss_damage(base):
 	return round(base*float(BOSS_DAMAGE_BUFF.get(wave,1.0))*10.0)/10.0
@@ -1041,6 +1066,18 @@ func boss_tick(m,dt,v):
 	m.attack=""
 	m.cd=1.65 if m.phase==2 else 2.28
 
+func heart_drop_chance(kind):
+	if kind==4: return HEART_BRUTE_CHANCE
+	if kind in [0,1,2]: return HEART_NORMAL_CHANCE
+	return 0.0
+
+func heart_heal_ratio(kind):
+	return HEART_BRUTE_HEAL if kind==4 else HEART_NORMAL_HEAL
+
+func roll_heart_drop(kind):
+	var chance=heart_drop_chance(kind)
+	return chance>0.0 and randf()<chance
+
 func hit(m,damage):
 	m.life-=damage
 	m.flash=0.09
@@ -1057,6 +1094,12 @@ func hit(m,damage):
 			boss_chests.append({"p":center,"wave":wave,"pulse":0.0})
 		drops.append([center+Vector2(-10,0),[1,1,2,8,4][m.kind],0.0])
 		drops.append([center+Vector2(10,0),0,enemy_xp(m.kind,wave)])
+		if roll_heart_drop(m.kind):
+			var offset=Vector2.RIGHT.rotated(randf()*TAU)*randf_range(5.0,16.0)
+			hearts.append({"p":(center+offset).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78)),"ratio":heart_heal_ratio(m.kind),"age":0.0,"full":m.kind==4})
+			hearts_spawned+=1
+			if m.kind==4: heart_brute_dropped+=1
+			else: heart_normal_dropped+=1
 		for i in 5:
 			effects.append([m.p,m.p+Vector2.RIGHT.rotated(randf()*TAU)*randf_range(8,24),RED,0.16])
 
@@ -1085,11 +1128,82 @@ func nearest(p,limit,skip):
 			best=m
 	return best
 
+func late_mob_damage(w=0):
+	if w<=0: w=wave
+	return int(max(0,w-10)*0.20)
+
+func mob_bullet_damage(w=0):
+	if w<=0: w=wave
+	return BULLET_DAMAGE+int(max(0,w-10)*0.15)
+
+func mob_contact_damage(kind):
+	var base=[12,9,20,26,18][kind]
+	if kind==3: return boss_damage(base)+threat()
+	return base+threat()+late_mob_damage()
+
+func mob_separation(m):
+	var push=Vector2.ZERO
+	for o in mobs:
+		if is_same(o,m) or o.kind==3: continue
+		var diff=m.p-o.p
+		var d2=diff.length_squared()
+		if d2>0.001 and d2<58.0*58.0:
+			var dist=sqrt(d2)
+			push+=diff/dist*(1.0-dist/58.0)
+	return push
+
+func mob_pressure(w=0):
+	if w<=0: w=wave
+	return clamp((w-1)/10.0,0.0,1.0)
+
+func mob_move(m,dt,v):
+	var kind=m.kind
+	var pressure=mob_pressure()
+	var side=float(m.get("side",1.0))
+	var phase=float(m.get("ai_phase",0.0))
+	var bounds_min=Vector2(24,75)
+	var bounds_max=Vector2(WORLD_W-24,WORLD_H-74)
+	var aim_lead=[0.32,0.22,0.18][kind]
+	var toward=m.p.direction_to((pos+player_vel.limit_length(230.0)*aim_lead).clamp(bounds_min,bounds_max))
+	if toward==Vector2.ZERO: toward=Vector2.RIGHT
+	var perp=Vector2(-toward.y,toward.x)*side
+	var sep=mob_separation(m)
+	var step=v*dt
+	if kind==0:
+		# Быстрые одиночки режут угол и зигзагом обходят с фланга.
+		var weave=sin(anim_time*2.8+phase)
+		var dir=(toward+perp*pressure*(0.10+0.12*weave)+sep*0.85).normalized()
+		m.p=(m.p+dir*step).clamp(bounds_min,bounds_max)
+	elif kind==1:
+		# Грузные охотники чередуют широкий заход и короткий рывок по цели.
+		m["lunge"]=max(0.0,float(m.get("lunge",0.0))-dt)
+		m["ai_cd"]=float(m.get("ai_cd",0.0))-dt
+		var gap=m.p.distance_to(pos)
+		if wave>=5 and m["lunge"]<=0.0 and m["ai_cd"]<=0.0 and gap>95.0 and gap<340.0:
+			m["lunge"]=0.20+0.10*pressure
+			m["ai_cd"]=3.8+0.4*abs(side)
+		var lunging=m["lunge"]>0.0
+		var flank=(0.12+0.26*pressure) if lunging else (0.18*pressure)
+		var dir=(toward+perp*flank+sep*(0.20 if lunging else 0.55)).normalized()
+		m.p=(m.p+(dir*step*(1.0+0.10*pressure if lunging else 1.0))).clamp(bounds_min,bounds_max)
+	elif kind==2:
+		# Стрелок держит дистанцию и постоянно смещается поперёк линии огня.
+		var radial=0.0
+		if m.p.distance_to(pos)>215.0: radial=1.0
+		elif m.p.distance_to(pos)<155.0: radial=-1.0
+		var dir=(toward*radial+perp*(0.45*(0.35+0.65*pressure))).normalized()
+		var nxt=(m.p+dir*step).clamp(bounds_min,bounds_max)
+		if not is_equal_approx(nxt.x,m.p.x+dir.x*step) and abs(dir.x)>0.01: m["side"]=-side
+		m.p=nxt
+
 func fire_bullet(m):
 	var from=m.p
-	var dir=from.direction_to(pos)
+	var travel=from.distance_to(pos)/BULLET_SPEED
+	var pressure=mob_pressure()
+	var expected=(pos+player_vel.limit_length(230.0)*min(0.35*max(0.25,pressure),travel*0.12*max(0.25,pressure))).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
+	var dir=from.direction_to(expected)
 	if dir==Vector2.ZERO: dir=Vector2.RIGHT
-	bullets.append({"p":from,"v":dir*BULLET_SPEED,"life":BULLET_LIFE})
+	bullets.append({"p":from,"v":dir*BULLET_SPEED,"life":BULLET_LIFE,"damage":mob_bullet_damage()})
 	effects.append([from,from+dir*16,Color("ff8fc7"),0.12])
 
 func attack_pace():
@@ -1243,7 +1357,7 @@ func combat(dt):
 			if pos.distance_to(m.p)<65:
 				hit(m,(8+gear[4]*6.2+8*bonus("teeth"))*crit("saw_crit"))
 		saw=0.42/(rotation*(1+bonus("blade")))
-	if backpack_owned:
+	if back_item==BACKPACK_ID:
 		backpack_cd-=dt
 		if backpack_cd<=0:
 			var target=nearest(pos,BACKPACK_RANGE,[])
@@ -1252,9 +1366,12 @@ func combat(dt):
 				if dir==Vector2.ZERO: dir=Vector2.RIGHT
 				backpack_aim=dir
 				backpack_cd=BACKPACK_INTERVAL
-				backpack_kick=0.10
-				shots.append({"p":pos+dir*9.0,"v":dir*BACKPACK_SHOT_SPEED,"life":BACKPACK_RANGE/BACKPACK_SHOT_SPEED,"damage":BACKPACK_DAMAGE+BACKPACK_LEVEL_DAMAGE*level,"backpack":true})
-				effects.append([pos+dir*9.0,pos+dir*21.0,Color("ffd166"),0.06])
+				backpack_kick=0.065
+				var side=Vector2(-dir.y,dir.x)*(3.0 if backpack_alt else -3.0)
+				var muzzle=pos+dir*8.0+side
+				backpack_alt=not backpack_alt
+				shots.append({"p":muzzle,"v":dir*BACKPACK_SHOT_SPEED,"life":BACKPACK_RANGE/BACKPACK_SHOT_SPEED,"damage":BACKPACK_DAMAGE+BACKPACK_LEVEL_DAMAGE*level,"backpack":true})
+				effects.append([muzzle,muzzle+dir*10.0,Color("ffe27a") if backpack_alt else Color("ffd166"),0.055])
 	return fired_any
 
 func ice_pulse():
@@ -1311,12 +1428,19 @@ func brute_prediction():
 	var lead=player_vel.limit_length(230.0)*BRUTE_LEAD_TIME
 	return (pos+lead).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
 
+func brute_choose_attack(m):
+	# Ближний удар выгоден, только если цель, сохраняя ход, останется в секторе
+	# к концу замаха. Иначе разумнее не тратить замах впустую и бить по площади.
+	var future=(pos+player_vel.limit_length(230.0)*BRUTE_SWEEP_WINDUP).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
+	var close_enough=pos.distance_to(m.p)<=BRUTE_NEAR_RANGE+25.0
+	return "near" if close_enough and m.p.distance_to(future)<=BRUTE_SWEEP_RADIUS*0.90 else "far"
+
 func brute_tick(m,dt,v):
 	m.lift=move_toward(m.lift,float(m.cd<=BRUTE_WINDUP),dt*4)
 	m.cd-=dt
 	if m["batk"]=="":
 		if m.cd<=BRUTE_WINDUP:
-			if pos.distance_to(m.p)<=BRUTE_NEAR_RANGE:
+			if brute_choose_attack(m)=="near":
 				m["batk"]="near"
 				m["bdir"]=(pos-m.p).normalized()
 				if m["bdir"]==Vector2.ZERO: m["bdir"]=Vector2.RIGHT
@@ -1333,13 +1457,13 @@ func brute_tick(m,dt,v):
 			return
 	if m.cd>0: return
 	if m["batk"]=="far":
-		if pos.distance_to(m.aim)<BRUTE_RADIUS: hurt(BRUTE_DAMAGE)
+		if pos.distance_to(m.aim)<BRUTE_RADIUS: hurt(BRUTE_DAMAGE+late_mob_damage())
 		bursts.append({"p":m.aim,"r":BRUTE_RADIUS,"t":0.38,"max":0.38})
 	else:
 		var rel=pos-m.p
 		var dist=rel.length()
 		if dist<=BRUTE_SWEEP_RADIUS and (dist<1.0 or abs(m["bdir"].angle_to(rel))<=BRUTE_SWEEP_HALF):
-			hurt(BRUTE_SWEEP_DAMAGE)
+			hurt(BRUTE_SWEEP_DAMAGE+late_mob_damage())
 		bursts.append({"p":m.p,"r":BRUTE_SWEEP_RADIUS,"dir":m["bdir"],"half":BRUTE_SWEEP_HALF,"t":0.32,"max":0.32,"sweep":true})
 	m.cd=BRUTE_COOLDOWN
 	m["batk"]=""
@@ -1412,16 +1536,11 @@ func tick(dt,direction):
 			if m.cd<=0:
 				fire_bullet(m)
 				m.cd=SHOOT_EVERY
-			if d>210:
-				m.p=m.p.move_toward(pos,v*dt)
-			elif d<150:
-				m.p=(m.p-m.p.direction_to(pos)*v*0.75*dt).clamp(Vector2(24,75),Vector2(WORLD_W-24,WORLD_H-74))
+			mob_move(m,dt,v)
 		else:
-			m.p=m.p.move_toward(pos,v*dt)
+			mob_move(m,dt,v)
 		if pos.distance_to(m.p)<[19,17,25,34,32][m.kind]:
-			var contact=[12,9,20,26,18][m.kind]
-			if m.kind==3: contact=boss_damage(contact)
-			hurt(contact+threat())
+			hurt(mob_contact_damage(m.kind))
 			if mode!="run": return
 	for shot in shots.duplicate():
 		shot.p+=shot.v*dt
@@ -1447,8 +1566,20 @@ func tick(dt,direction):
 		elif pos.distance_to(b.p)<14:
 			bullets.erase(b)
 			effects.append([b.p,b.p+b.v.normalized()*10,Color("ff9bd0"),0.12])
-			hurt(b.get("damage",BULLET_DAMAGE) if b.has("energy") else BULLET_DAMAGE)
+			hurt(b.get("damage",BULLET_DAMAGE))
 			if mode!="run": return
+	for heart in hearts.duplicate():
+		heart["age"]=heart.get("age",0.0)+dt
+		if hp<cap-0.01 and pos.distance_to(heart["p"])<HEART_PICKUP_RADIUS:
+			var amount=min(cap-hp,cap*float(heart["ratio"]))
+			hp+=amount
+			heart_healed+=amount
+			hearts_picked+=1
+			if bool(heart.get("full",false)): heart_brute_picked+=1
+			else: heart_normal_picked+=1
+			hearts.erase(heart)
+			effects.append([heart["p"],heart["p"]+Vector2(0,-18),Color("7dffad"),0.22])
+			sound(1)
 	var radius=pickup_radius()
 	for drop in drops.duplicate():
 		if pos.distance_to(drop[0])<radius or (left==0 and mobs.is_empty()):
@@ -1870,6 +2001,27 @@ func draw_saw(center,angle):
 	draw_circle(center,3.4,GOLD)
 	draw_circle(center,1.7,DARK)
 
+func draw_empty_back_slot(p,s,fade=1.0):
+	# Нейтральный силуэт торса со спины: слот не обещает конкретный предмет.
+	var skin=Color("40576a",fade)
+	var edge=Color("263b4c",fade)
+	var light=Color("7892a4",fade)
+	draw_circle(p+Vector2(0,-7.0*s),3.0*s,skin)
+	draw_arc(p+Vector2(0,-7.0*s),3.0*s,0,TAU,20,edge,0.62*s)
+	rect(p.x-1.8*s,p.y-4.7*s,3.6*s,2.1*s,skin)
+	var outline=PackedVector2Array([
+		p+Vector2(-2, -4)*s,p+Vector2(2,-4)*s,p+Vector2(4,-3.4)*s,p+Vector2(7.2,-2)*s,
+		p+Vector2(8,0.4)*s,p+Vector2(6.2,2.1)*s,p+Vector2(5.1,7.7)*s,
+		p+Vector2(-5.1,7.7)*s,p+Vector2(-6.2,2.1)*s,p+Vector2(-8,0.4)*s,
+		p+Vector2(-7.2,-2)*s,p+Vector2(-4,-3.4)*s
+	])
+	draw_colored_polygon(outline,skin)
+	outline.append(outline[0])
+	draw_polyline(outline,edge,0.65*s)
+	draw_line(p+Vector2(0,-3)*s,p+Vector2(0,5.8)*s,light,0.5*s)
+	for side in [-1,1]:
+		draw_arc(p+Vector2(side*4.0,0.1)*s,1.9*s,-1.15 if side<0 else 1.99,1.15 if side<0 else 4.29,12,Color(light,0.65*fade),0.38*s)
+
 func draw_backpack_model(p,s,aim=Vector2.RIGHT,fade=1.0):
 	var ink=Color(DARK,fade)
 	var shell=Color("49358f",fade)
@@ -1937,6 +2089,20 @@ func arena_world():
 		rect(b.x-25,b.y+20,50,1,Color(ink,0.75))
 		label(b.x,b.y+35,"%s М"%money(price()),14,ink,0.5)
 	for chest in boss_chests: draw_boss_chest(chest)
+	for heart in hearts:
+		var hp0=heart["p"]
+		var big=bool(heart.get("full",false))
+		var pulse=(sin(anim_time*5.0+hp0.x*0.07)+1.0)*0.5
+		var r=9.0 if big else 7.0
+		var tint=Color("ff8a5c") if big else Color("ff5f7d")
+		glow(hp0,31.0 if big else 25.0,tint)
+		draw_circle(hp0+Vector2(0,11),r*1.25,Color(0,0,0,0.32))
+		if big: draw_arc(hp0,r+5.0+pulse*2.0,0,TAU,28,Color(GOLD,0.55+0.25*pulse),1.8)
+		draw_circle(hp0+Vector2(-r*0.47,-r*0.22),r*0.56,tint)
+		draw_circle(hp0+Vector2(r*0.47,-r*0.22),r*0.56,tint)
+		draw_colored_polygon(PackedVector2Array([hp0+Vector2(-r*0.98,-r*0.02),hp0+Vector2(r*0.98,-r*0.02),hp0+Vector2(0,r*1.12)]),tint)
+		draw_circle(hp0+Vector2(-r*0.58,-r*0.42),r*0.22,Color("fff2f3"))
+		draw_arc(hp0,r+0.7,0,TAU,24,Color(DARK,0.72),1.5)
 	for d in drops:
 		var point=d[0].round()
 		var blue=d[2]>0
@@ -2044,9 +2210,9 @@ func arena_world():
 	var ang=aim.angle()-aim.x*0.09*recoil
 	var behind=aim.y< -0.40
 	if behind: draw_held_weapon(grip,ang,held_id)
-	if backpack_owned and upper_facing.y>=0: draw_backpack_model(body+Vector2(-upper_facing.x*6,8),2.3,backpack_aim)
+	if back_item==BACKPACK_ID and upper_facing.y>=0: draw_backpack_model(body+Vector2(-upper_facing.x*6,8),2.3,backpack_aim)
 	worker(body,3)
-	if backpack_owned and upper_facing.y<0: draw_backpack_model(body+Vector2(0,8),2.3,backpack_aim)
+	if back_item==BACKPACK_ID and upper_facing.y<0: draw_backpack_model(body+Vector2(0,8),2.3,backpack_aim)
 	if not behind: draw_held_weapon(grip,ang,held_id)
 
 	var boss_chest=nearby_boss_chest()
@@ -2300,11 +2466,19 @@ func weapon_slots():
 		draw_weapon_icon(id,box.get_center()-Vector2(0,6))
 		weapon_badge(box,ranks[id],color)
 	var back=SLOT_BACK
-	var bc=RARITY_EPIC if backpack_owned else Color("4d426d")
+	var bc=Color("c77dff") if back_item==BACKPACK_ID else (Color("66e5e0") if back_item!="" else Color("5d7183"))
 	draw_rect(back,Color("131428"))
 	draw_rect(back,bc,false,2)
 	label(back.get_center().x,back.position.y+11,"СПИНА",10,bc,0.5)
-	draw_backpack_model(back.get_center()+Vector2(0,4),1.65,backpack_aim if backpack_owned else Vector2.RIGHT,1.0 if backpack_owned else 0.26)
+	if back_item==BACKPACK_ID:
+		draw_backpack_model(back.get_center()+Vector2(0,4),1.65,backpack_aim,1.0)
+	elif back_item!="":
+		# Точка подключения для будущих предметов спины: слот уже хранит их ID.
+		var c=back.get_center()+Vector2(0,4)
+		draw_colored_polygon(PackedVector2Array([c+Vector2(0,-13),c+Vector2(11,0),c+Vector2(0,13),c+Vector2(-11,0)]),Color(bc,0.35))
+		draw_polyline(PackedVector2Array([c+Vector2(0,-13),c+Vector2(11,0),c+Vector2(0,13),c+Vector2(-11,0),c+Vector2(0,-13)]),bc,1.5)
+	else:
+		draw_empty_back_slot(back.get_center()+Vector2(0,5),1.55)
 
 func gun_stats(id,rank):
 	var interval=weapon_interval(id,attack_pace())
@@ -2454,7 +2628,7 @@ func inventory():
 	label(px+pw-28,py+30,"W/S — выбрать   •   T / ESC — закрыть",13,GREY,1)
 	var found=owned_items()
 	label(px+pw-28,py+63,"ПРЕДМЕТЫ   %d / %d"%[found,LOOT.size()],16,CYAN,1)
-	if backpack_owned:
+	if back_item!="":
 		draw_backpack_model(Vector2(px+360,py+31),0.82,backpack_aim,1.0)
 		label(px+380,py+36,"СПИНА: рюкзак с мини-пулемётом",12,RARITY_EPIC,0)
 	rect(px+24,py+78,pw-48,1,Color("214052"))
@@ -2695,7 +2869,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.8.0",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.8.1",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)

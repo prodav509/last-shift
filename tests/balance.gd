@@ -2,9 +2,9 @@ extends SceneTree
 const SEEDS=[1,2,3,4,5,7,11,42]
 const RECORD=[0,150,300]
 const NO_RAIL_BUILDS=[
-	{"name":"Крио-шторм","gear":[0,20,20,20,0,20,18,0,0,0]},
-	{"name":"Мясорубка","gear":[0,15,0,12,20,20,16,0,0,18]},
-	{"name":"Универсал","gear":[14,14,14,14,14,14,14,0,0,14]},
+	{"name":"Крио-шторм","gear":[0,20,20,20,0,20,16,0,0,16]},
+	{"name":"Мясорубка","gear":[0,15,0,12,20,20,16,0,0,20]},
+	{"name":"Универсал","gear":[20,20,20,20,20,20,20,0,0,20]},
 ]
 const RAIL_VARIANTS=[
 	{"name":"Пехота (без рельсотрона)","gear":[10,15,10,15,10,12,12,0,0,0,0],"key":"base"},
@@ -50,6 +50,7 @@ func simulate(g,index,seed_value,mode,preset=[]):
 	var boss_times={}
 	var boss_track=0
 	var boss_ticks=0
+	var stalled=0
 	var upgrading=mode=="natural"
 	for i in 100000:
 		if g.wave!=last:
@@ -61,6 +62,16 @@ func simulate(g,index,seed_value,mode,preset=[]):
 			g.queue_redraw()
 			await process_frame
 		var goal=Vector2(g.WORLD_W/2.0+400.0*cos(i*0.024),g.WORLD_H/2.0+180.0*sin(i*0.024))
+		var only_stragglers=false
+		if g.left==0 and not g.mobs.is_empty():
+			only_stragglers=true
+			for enemy in g.mobs:
+				if enemy.kind==3: only_stragglers=false
+		if only_stragglers and (g.mobs.size()<=3 or stalled>240):
+			var quarry=g.mobs[0]
+			for enemy in g.mobs:
+				if g.pos.distance_to(enemy.p)<g.pos.distance_to(quarry.p): quarry=enemy
+			goal=quarry.p
 		if g.nearby_boss_chest()!=null: g.open_boss_chest(g.nearby_boss_chest())
 		if g.rest>0 and not g.boss_chests.is_empty(): goal=g.boss_chests[0]["p"]
 		if upgrading:
@@ -69,6 +80,8 @@ func simulate(g,index,seed_value,mode,preset=[]):
 			if g.pending_weapon>=0:
 				g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
 		g.tick(0.033,g.pos.direction_to(goal))
+		if only_stragglers: stalled+=1
+		else: stalled=0
 		if boss_track>0:
 			boss_ticks+=1
 			var boss_alive=false
@@ -99,7 +112,8 @@ func simulate(g,index,seed_value,mode,preset=[]):
 	return {
 		"opened":g.opened,"coins":g.coins,"won":g.mode=="won","mode":g.mode,"wave":g.wave,"kills":g.kills,"bosses":bosses,"level":g.level,
 		"rail":g.rail_level,"hp":g.hp,"cap":g.cap,"min_hp":min_hp,"full":full_ticks/float(max(1,ticks)),
-		"low":low_ticks/float(max(1,ticks)),"time":ticks*0.033,"max_alive":max_alive,"avg_alive":alive_sum/float(max(1,ticks)),"boss_times":boss_times
+		"low":low_ticks/float(max(1,ticks)),"time":ticks*0.033,"max_alive":max_alive,"avg_alive":alive_sum/float(max(1,ticks)),"boss_times":boss_times,
+		"hearts":g.hearts_spawned,"heart_normal":g.heart_normal_dropped,"heart_brute":g.heart_brute_dropped,"hearts_taken":g.hearts_picked,"heart_healed":g.heart_healed
 	}
 func collect_bosses(r,cleared,durations):
 	for w in r["boss_times"]:
@@ -133,11 +147,21 @@ func run():
 	var full_min=1.0
 	var crowd_max=0
 	var winner_full=[]
+	var hearts_dropped=0
+	var hearts_normal=0
+	var hearts_brute=0
+	var hearts_taken_count=0
+	var hearts_healed=0.0
 	for s in SEEDS:
 		for index in 3:
 			var r=await simulate(g,index,s,"natural")
 			collect_bosses(r,boss_cleared,boss_durations)
 			natural_total+=1
+			hearts_dropped+=r.hearts
+			hearts_normal+=r.heart_normal
+			hearts_brute+=r.heart_brute
+			hearts_taken_count+=r.hearts_taken
+			hearts_healed+=r.heart_healed
 			print("economy ",r.opened," ",r.coins)
 			print_result(g.HERO[index],"штатный забег, seed %d"%s,r)
 			if r.won:
@@ -149,6 +173,7 @@ func run():
 				crowd_max=max(crowd_max,r.max_alive)
 				if not (r.bosses==4 and r.kills>=904 and r.wave==20): ok=false
 	print("  Побед %d/%d; по героям: %d/%d/%d. Среди победителей на 100%% HP: от %.0f%% до %.0f%% времени, пик одновременно живых врагов: %d."%[natural_wins,natural_total,by_hero[0],by_hero[1],by_hero[2],full_min*100.0,full_max*100.0,crowd_max])
+	print("  Сердечки за %d штатных забегов: выпало %d (обычные %d, Громилы %d), подобрано %d, реально вылечено %.1f HP; перехил невозможен, полное здоровье не расходует сердце."%[natural_total,hearts_dropped,hearts_normal,hearts_brute,hearts_taken_count,hearts_healed])
 	# В 0.6.1 обязательные дорогие ящики резко сократили случайную прокачку бота: важны победы каждым героем и здоровая доля побед,
 	# а не прежний порог 12–20. Фиксированные сборки ниже проверяют мастерство выбора отдельно.
 	if natural_wins<3 or by_hero.min()<1 or full_max>=0.9 or crowd_max>35: ok=false

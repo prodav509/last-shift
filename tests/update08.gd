@@ -68,18 +68,19 @@ func check():
 	g.inventory_cursor=g.SHIELD; g.queue_redraw(); await process_frame
 	g.inventory_open=false
 	# 5. Щит: в начале волны не полный, после урона пауза, затем плавное восстановление.
+	assert(g.SHIELD_RECHARGE_DELAY==5.0 and g.SHIELD_REFILL_TIME==25.0)
 	g.start(); g.level_choices=[g.SHIELD,0,1]; g.offers=[["plating"],[],[]]; g.choose_item(0)
 	assert(g.shield==11 and g.shield_max()==11)
 	g.hurt(6); assert(g.shield==5 and g.safe>0)
 	g.safe=0; g.hurt(9); assert(g.shield==0 and g.hp==g.cap-4 and g.shield_delay==g.SHIELD_RECHARGE_DELAY)
 	g.left=0; g.mobs.clear(); g.drops.clear(); g.rest=999.0
-	g.tick(2.8,Vector2.ZERO); assert(g.shield==0)
+	g.tick(4.8,Vector2.ZERO); assert(g.shield==0 and g.shield_delay>0.0)
 	g.tick(0.3,Vector2.ZERO); assert(g.shield==0 and g.shield_delay==0)
 	g.tick(0.5,Vector2.ZERO); assert(g.shield>0 and g.shield<g.shield_max())
 	g.hurt(1); assert(g.shield_delay==g.SHIELD_RECHARGE_DELAY)
 	var before=g.shield
 	g.tick(1.0,Vector2.ZERO); assert(g.shield==before)
-	for i in 30: g.tick(0.5,Vector2.ZERO)
+	for i in 70: g.tick(0.5,Vector2.ZERO)
 	assert(g.shield==g.shield_max())
 	g.begin_wave(); assert(g.shield==g.shield_max())
 	# 6. Громила: меньше и слабее, доля ниже; дальняя атака с упреждением, затем фиксируется и уклониема.
@@ -144,7 +145,7 @@ func check():
 	# 8. Рюкзак: отдельный слот, не меняет оружие, автоатака независима.
 	g.start(); g.left=0; g.mobs.clear(); g.drops.clear(); g.gun=999.0
 	var guns_before=g.weapons.duplicate(); g.grant_boss_reward(g.BACKPACK_ID)
-	assert(g.backpack_owned and g.weapons==guns_before and g.gear.has(0))
+	assert(g.back_item==g.BACKPACK_ID and g.weapons==guns_before and g.gear.has(0))
 	g.queue_redraw(); await process_frame
 	g.weapons=[-1,-1]; g.backpack_cd=0.0
 	var victim=dummy(g,g.pos+Vector2(120,0))
@@ -159,6 +160,6 @@ func check():
 	for facing_vec in [Vector2.DOWN,Vector2.UP,Vector2.LEFT,Vector2.RIGHT]:
 		g.upper_facing=facing_vec; g.queue_redraw(); await process_frame
 	g.start()
-	assert(not g.backpack_owned and g.boss_chests.is_empty())
+	assert(g.back_item=="" and g.boss_chests.is_empty())
 	print("0.8 OK")
 	quit(0)
