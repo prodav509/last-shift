@@ -25,8 +25,12 @@ var gun=0
 var cursor=0
 var rng=RandomNumberGenerator.new()
 var rewards=[]
+var preview_part=-1
+var preview_gun=-1
 
 func read_profile(cfg):
+	preview_part=-1
+	preview_gun=-1
 	for i in 3:
 		owned[i]=int(cfg.get_value("workshop","owned%d"%i,0)) & 31
 		active[i]=int(cfg.get_value("workshop","active%d"%i,0)) & owned[i]
@@ -48,6 +52,24 @@ func part_name(id,part):
 func installed(id,part):
 	return id>=0 and id<3 and bool(active[id] & (1<<part))
 
+func visual_mask(id):
+	if id<0 or id>=3: return 0
+	var mask=active[id]
+	if preview_gun==id and preview_part>=0:
+		if preview_part>=2: mask&=~AMMO_MASK
+		mask|=1<<preview_part
+	return mask
+
+func visual_installed(id,part):
+	return id>=0 and id<3 and bool(visual_mask(id) & (1<<part))
+
+func set_preview(id):
+	if id<0 or id>=5:
+		preview_part=-1
+	else:
+		preview_gun=gun
+		preview_part=id
+
 func unlock(g,part,source):
 	var id=g.hero
 	if not g.hero_unlocked(id): return
@@ -61,6 +83,8 @@ func begin_run():
 	rewards.clear()
 	brutes=0
 	shooters=0
+	preview_part=-1
+	preview_gun=-1
 
 func killed(g,m):
 	if m.kind==4: brutes+=1
@@ -126,20 +150,39 @@ func row(i):
 func input(g,e):
 	if e is InputEventKey and e.pressed and not e.echo:
 		match e.physical_keycode:
-			KEY_ESCAPE,KEY_U: g.mode="menu"
-			KEY_LEFT,KEY_A: gun=(gun+2)%3
-			KEY_RIGHT,KEY_D: gun=(gun+1)%3
+			KEY_ESCAPE,KEY_U:
+				preview_part=-1
+				g.mode="menu"
+			KEY_LEFT,KEY_A:
+				gun=(gun+2)%3
+				preview_part=-1
+			KEY_RIGHT,KEY_D:
+				gun=(gun+1)%3
+				preview_part=-1
 			KEY_UP,KEY_W: cursor=(cursor+4)%5
 			KEY_DOWN,KEY_S: cursor=(cursor+1)%5
 			KEY_ENTER,KEY_SPACE: toggle(g)
+			KEY_F:
+				preview_gun=gun
+				preview_part=-1 if preview_part==cursor else cursor
 	if e is InputEventMouseButton and e.pressed and e.button_index==1:
-		if BACK.has_point(e.position): g.mode="menu"
+		if BACK.has_point(e.position):
+			preview_part=-1
+			g.mode="menu"
 		for i in 3:
-			if tab(i).has_point(e.position): gun=i
+			if tab(i).has_point(e.position):
+				gun=i
+				preview_part=-1
 		for i in 5:
 			if row(i).has_point(e.position):
 				cursor=i
 				toggle(g)
+	if e is InputEventMouseButton and e.pressed and e.button_index==2:
+		for i in 5:
+			if row(i).has_point(e.position):
+				cursor=i
+				preview_gun=gun
+				preview_part=-1 if preview_part==i else i
 
 func count_parts(id):
 	var total=0
@@ -216,14 +259,16 @@ func draw(g):
 		var y=r.position.y
 		var known=owned[gun] & (1<<i)
 		var on=installed(gun,i)
+		var testing=preview_gun==gun and preview_part==i
 		var c=COLORS[i]
-		g.draw_rect(r,Color("153446") if on else panel)
-		g.draw_rect(r,g.GOLD if cursor==i else (g.CYAN if r.has_point(mouse) else line),false,1)
+		g.draw_rect(r,Color("3a2f1b") if testing else (Color("153446") if on else panel))
+		g.draw_rect(r,g.GOLD if cursor==i or testing else (g.CYAN if r.has_point(mouse) else line),false,2 if testing else 1)
 		badge(g,402,y+9,i,c)
 		g.label(454,y+24,part_name(gun,i),17,g.WHITE)
 		g.label(454,y+45,EFFECT[i],14,c)
 		g.label(910,y+24,("СНЯТЬ" if on else "УСТАНОВИТЬ") if known else "ЗАКРЫТО",13,(g.CYAN if on else g.GOLD) if known else g.GREY,1)
-		g.label(910,y+45,("Установлено" if on else "В наличии") if known else TASK[gun][i],13,g.WHITE if known else g.GREY,1)
-	g.label(36,490,"Цели на одну смену за этого героя. Процент ОЗ — при убийстве босса. С 5-й волны шанс детали в ящике — %d%%."%roundi(CHANCE*100),15,g.GREY)
-	g.label(36,519,"A / D   Оружие       W / S   Деталь       ENTER   Установить или снять",15,g.CYAN)
+		if testing: g.label(910,y+45,"ПРИМЕРКА   •   F",13,g.GOLD,1)
+		else: g.label(910,y+45,("Установлено" if on else "В наличии") if known else TASK[gun][i],13,g.WHITE if known else g.GREY,1)
+	g.label(36,490,"Примерка показывает модель и не открывает деталь. Цели на смену за героя. С 5-й волны шанс детали в ящике — %d%%."%roundi(CHANCE*100),14,g.GREY)
+	g.label(36,519,"A / D  Оружие    W / S  Деталь    ENTER  Установить/снять    F или ПКМ  Примерить",14,g.CYAN)
 	g.label(923,519,"Автосохранение",14,g.GREY,1)

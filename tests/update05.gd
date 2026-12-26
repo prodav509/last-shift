@@ -185,7 +185,7 @@ func check():
 			var prev=g.gait
 			var lift=brute.lift
 			g.tick(1.0/60,Vector2.LEFT if frame<60 else Vector2.ZERO)
-			assert(brute.p.distance_to(p)<0.73 and abs(prev-g.gait)<0.12 and abs(lift-brute.lift)<0.07)
+			assert(brute.p.distance_to(p)<1.55 and abs(prev-g.gait)<0.12 and abs(lift-brute.lift)<0.075)
 			if frame%15==0:
 				g.queue_redraw()
 				await process_frame

@@ -2,16 +2,16 @@ extends SceneTree
 const SEEDS=[1,2,3,4,5,7,11,42]
 const RECORD=[0,150,300]
 const NO_RAIL_BUILDS=[
-	{"name":"Крио-шторм","gear":[0,25,25,22,0,22,18,0,0,0]},
-	{"name":"Мясорубка","gear":[0,15,0,12,22,20,16,0,0,0]},
-	{"name":"Универсал","gear":[14,14,14,14,14,14,14,0,0,0]},
+	{"name":"Крио-шторм","gear":[0,20,20,20,0,20,18,0,0,0]},
+	{"name":"Мясорубка","gear":[0,15,0,12,20,20,16,0,0,18]},
+	{"name":"Универсал","gear":[14,14,14,14,14,14,14,0,0,14]},
 ]
 const RAIL_VARIANTS=[
-	{"name":"Пехота (без рельсотрона)","gear":[10,15,10,15,10,12,12,0,0,0],"key":"base"},
-	{"name":"Рельсотрон +2","gear":[10,15,10,15,10,12,12,0,0,2],"key":"rail"},
-	{"name":"Рельсотрон +2, Лазер 15","gear":[10,15,10,15,10,12,12,15,0,2],"key":"laser"},
-	{"name":"Рельсотрон +2, Импульс 15","gear":[10,15,10,15,10,12,12,0,15,2],"key":"impulse"},
-	{"name":"Рельсотрон +2, оба модуля 15","gear":[10,15,10,15,10,12,12,15,15,2],"key":"both"},
+	{"name":"Пехота (без рельсотрона)","gear":[10,15,10,15,10,12,12,0,0,0,0],"key":"base"},
+	{"name":"Рельсотрон +2","gear":[10,15,10,15,10,12,12,0,0,0,2],"key":"rail"},
+	{"name":"Рельсотрон +2, Лазер 15","gear":[10,15,10,15,10,12,12,15,0,0,2],"key":"laser"},
+	{"name":"Рельсотрон +2, Импульс 15","gear":[10,15,10,15,10,12,12,0,15,0,2],"key":"impulse"},
+	{"name":"Рельсотрон +2, оба модуля 15","gear":[10,15,10,15,10,12,12,15,15,0,2],"key":"both"},
 ]
 func _initialize():
 	call_deferred("run")
@@ -29,13 +29,15 @@ func simulate(g,index,seed_value,mode,preset=[]):
 	seed(seed_value)
 	g.start()
 	if mode=="build":
-		for j in 9:
+		for j in 10:
 			g.gear[j]=preset[j]
-		if preset[9]>0:
+		if preset.size()>10 and preset[10]>0:
 			g.offer_weapon(3)
-			g.ranks[3]=preset[9]
-			g.rail_level=preset[9]
+			g.ranks[3]=preset[10]
+			g.rail_level=preset[10]
 		g.rail_pop=0.0
+		if g.gear[g.SHIELD]>0:
+			g.shield=g.shield_max()
 	var bosses=0
 	var last=0
 	var picks=0
@@ -59,8 +61,10 @@ func simulate(g,index,seed_value,mode,preset=[]):
 			g.queue_redraw()
 			await process_frame
 		var goal=Vector2(g.WORLD_W/2.0+400.0*cos(i*0.024),g.WORLD_H/2.0+180.0*sin(i*0.024))
+		if g.nearby_boss_chest()!=null: g.open_boss_chest(g.nearby_boss_chest())
+		if g.rest>0 and not g.boss_chests.is_empty(): goal=g.boss_chests[0]["p"]
 		if upgrading:
-			if g.rest>0 and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
+			if g.rest>0 and g.boss_chests.is_empty() and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
 			if g.nearby()!=null and g.coins>=g.price(): g.buy()
 			if g.pending_weapon>=0:
 				g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
@@ -170,7 +174,7 @@ func run():
 			var r=await simulate(g,index,42,"build",variant.gear)
 			collect_bosses(r,boss_cleared,boss_durations)
 			print_result(g.HERO[index],variant.name,r)
-			if r.wave<16 or r.mode=="run" or r.rail!=variant.gear[9]: ok=false
+			if r.wave<16 or r.mode=="run" or r.rail!=variant.gear[10]: ok=false
 			if r.won:
 				if r.bosses!=4 or r.kills<904: ok=false
 				times.append(r.time)

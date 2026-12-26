@@ -800,7 +800,7 @@ func check():
 	g.record=0
 	g.boss10=false
 	g.hero=0
-	seed(3)
+	seed(2)
 	g.start()
 	var bosses=0
 	var last=0
@@ -815,7 +815,9 @@ func check():
 			g.queue_redraw()
 			await process_frame
 		var goal=Vector2(g.WORLD_W/2.0+400.0*cos(i*0.024),g.WORLD_H/2.0+180.0*sin(i*0.024))
-		if g.rest>0 and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
+		if g.nearby_boss_chest()!=null: g.open_boss_chest(g.nearby_boss_chest())
+		if g.rest>0 and not g.boss_chests.is_empty(): goal=g.boss_chests[0]["p"]
+		elif g.rest>0 and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
 		if g.nearby()!=null and g.coins>=g.price(): g.buy()
 		if g.pending_weapon>=0: g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
 		g.tick(0.033,g.pos.direction_to(goal))

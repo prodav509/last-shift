@@ -62,7 +62,20 @@ func check():
 	g.hit(g.mobs.back(),10000)
 	assert(g.shield==2)
 	g.begin_wave()
-	assert(g.shield==11 and g.hp==g.cap-4)
+	assert(g.shield==2 and g.hp==g.cap-4)
+	# 0.8: Щит не сбрасывается на волне, ждёт после урона и восстанавливается постепенно.
+	g.left=0
+	g.mobs.clear()
+	g.drops.clear()
+	g.rest=999.0
+	g.tick(2.9,Vector2.ZERO)
+	assert(g.shield==2 and g.shield_delay>0.0)
+	g.tick(0.2,Vector2.ZERO)
+	assert(g.shield==2 and g.shield_delay==0.0)
+	g.tick(0.5,Vector2.ZERO)
+	assert(g.shield>2 and g.shield<11 and is_equal_approx(g.shield,2.0+11.0/g.SHIELD_REFILL_TIME*0.5))
+	for i in 30: g.tick(0.5,Vector2.ZERO)
+	assert(g.shield==11)
 	g.start()
 	assert(g.shield==0 and g.shield_max()==0)
 	seed(71)
