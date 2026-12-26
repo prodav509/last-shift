@@ -141,6 +141,9 @@ const RIFLE_CD = 0.15
 const RIFLE_SHOT_SPEED = 560.0
 const RIFLE_SHOT_LIFE = 0.8
 const RIFLE_BASE_DAMAGE = 4.95
+const RIFLE_SOFT_PACE=4.8
+const RIFLE_EXTRA_PACE_GAIN=0.35
+const RIFLE_MIN_INTERVAL=0.065
 const SHOT_HIT_RADIUS = [14.0,12.0,17.0,26.0,28.0]
 const RAIL_RANGE = 440.0
 const RAIL_WIDTH = 20.0
@@ -183,7 +186,7 @@ const BOSS_ATTACK_INTERVAL_P1=2.052
 const CORE_RHYTHM=[1.012,1.0736,0.9064,1.0208,1.2144,0.9416]
 const CORE_PHASE1_INTERVAL=1.90836
 const CORE_SHIELD_RATIO=0.06
-const CORE_SAFE_RECT=Rect2(300,190,840,460)
+const CORE_SAFE_RECT=Rect2(250,170,940,500)
 const CORE_HAZARD_TICK=0.5
 const CORE_HAZARD_HP_PER_TICK=0.03
 const CORE_HAZARD_MIN_DAMAGE=4.0
@@ -214,6 +217,8 @@ const HEART_PICKUP_RADIUS=40.0
 
 const RESULT_AGAIN=Rect2(214,362,252,54)
 const RESULT_HEROES=Rect2(494,362,252,54)
+const RESULT_DAMAGE=Rect2(370,431,220,31)
+const DAMAGE_CLOSE_BUTTON=Rect2(678,76,146,30)
 const MODULE_NOTICE=Rect2(14,82,352,76)
 const MODULE_NOTICE_TIME=3.8
 const CARGO_DRAW_SIZE=44.0
@@ -403,6 +408,35 @@ var drone_return=0.0
 var bomb_flash=0.0
 var core_unlocked=false
 var core_zone_timer=0.0
+var damage_stats={}
+var damage_panel_open=false
+var damage_panel_prev_mode="run"
+var damage_panel_key=KEY_F3
+const ARMOR_FROM_WAVE=11
+const ARMOR_REDUCTION=0.10
+const RIFLE_LEAD=0.35
+const SYNERGIES=[
+	{"id":"storm","name":"Ледяная молния","a":1,"b":2,"desc":"Молния охлаждает поражённых: замедление 1,8 с","bonus":"Визуал: ледяной ореол целей"},
+	{"id":"whirl","name":"Вихрь","a":4,"b":6,"desc":"Пилы вращаются на 22% быстрее","bonus":"Визуал: ускоренное вращение"},
+	{"id":"regen","name":"Регенерация","a":SHIELD,"b":5,"desc":"При полном Щите лечение на 20% эффективнее","bonus":"Визуал: зелёный импульс лечения"},
+	{"id":"collect","name":"Ускоренный сбор","a":0,"b":3,"desc":"Монеты и опыт притягиваются в 1,65 раза быстрее","bonus":"Визуал: золотой след подбора"},
+]
+const SYNERGY_NOTICE=Rect2(14,166,352,64)
+var active_synergies={}
+var synergy_notice={}
+var synergy_notice_time=0.0
+var inventory_synergy_open=false
+const ACCIDENT_CHANCE=0.20
+const ACCIDENT_WARNING=2.6
+const ACCIDENT_VISION=195.0
+const ENERGY_NAMES=["Плазменная сфера","Цепная искра","Штормовое поле","Кристальный страж","Разрядный колосс"]
+const ENERGY_COLORS=[Color("ff73c8"),Color("ffe66d"),Color("7cc7ff"),Color("9b8cff"),Color("ff8a5c")]
+var accident_planned_wave=-1
+var accident_stage=0
+var accident_timer=0.0
+var accident_alarm_cd=0.0
+var accident_chest={}
+var energy_zones=[]
 var module_notices=[]
 var module_current={}
 var module_time=0.0
@@ -410,6 +444,48 @@ var inventory_cursor=0
 
 func bonus(key):
 	return perks.get(key,0)
+
+func synergy_def(id):
+	for entry in SYNERGIES:
+		if entry.id==id: return entry
+	return {}
+
+func synergy_active(id):
+	return bool(active_synergies.get(id,false))
+
+func synergy_pair_ready(entry):
+	return gear[int(entry.a)]>=5 and gear[int(entry.b)]>=5
+
+func refresh_synergies():
+	for entry in SYNERGIES:
+		var id=entry.id
+		if synergy_pair_ready(entry) and not synergy_active(id):
+			active_synergies[id]=true
+			synergy_notice={"id":id,"name":entry.name,"a":entry.a,"b":entry.b,"desc":entry.desc}
+			synergy_notice_time=4.6
+			notify("Синергия: "+entry.name,CYAN)
+			sound(1)
+
+func is_slowed(m):
+	return is_chilled(m) or float(m.get("frost_stun",0.0))>0.0
+
+func update_synergy(dt):
+	synergy_notice_time=maxf(0.0,synergy_notice_time-dt)
+	if synergy_notice_time<=0.0: synergy_notice={}
+
+func draw_synergy_notice():
+	if synergy_notice.is_empty() or synergy_notice_time<=0.0: return
+	var fade=clampf(synergy_notice_time/0.35,0.0,1.0)
+	var r=SYNERGY_NOTICE
+	rect(r.position.x+3,r.position.y+4,r.size.x,r.size.y,Color(0,0,0,0.35*fade))
+	rect(r.position.x,r.position.y,r.size.x,r.size.y,Color("101c2c",0.97*fade))
+	draw_rect(r,Color("9aebff",0.86*fade),false,2)
+	rect(r.position.x,r.position.y,4,r.size.y,Color("72dcff",fade))
+	draw_item_icon(int(synergy_notice.a),r.position+Vector2(25,r.size.y/2),false,fade,27.0)
+	draw_item_icon(int(synergy_notice.b),r.position+Vector2(54,r.size.y/2),false,fade,27.0)
+	label(r.position.x+78,r.position.y+18,"АКТИВИРОВАНА СИНЕРГИЯ",11,Color("82dffc"),0)
+	label(r.position.x+78,r.position.y+36,synergy_notice.name,17,WHITE,0)
+	label(r.position.x+78,r.position.y+53,synergy_notice.desc,11,Color("c3d8e8"),0)
 
 func roll_bonus(item):
 	var pool=BONUS_POOLS[item].duplicate()
@@ -555,6 +631,17 @@ func start():
 	module_notices.clear()
 	module_current={}
 	module_time=0.0
+	damage_stats.clear()
+	damage_panel_open=false
+	active_synergies.clear()
+	synergy_notice={}
+	synergy_notice_time=0.0
+	inventory_synergy_open=false
+	accident_stage=0
+	accident_timer=0.0
+	accident_chest={}
+	energy_zones.clear()
+	accident_planned_wave=-1
 	backpack_cd=0.0
 	backpack_kick=0.0
 	backpack_aim=Vector2.RIGHT
@@ -583,6 +670,14 @@ func start():
 	level = 1
 	xp = 0
 	wave = 1
+	if not test_mode:
+		var accident_rng=RandomNumberGenerator.new()
+		accident_rng.randomize()
+		if accident_rng.randf()<ACCIDENT_CHANCE:
+			var accident_pool=[]
+			for w in range(2,20):
+				if not w in BOSS_WAVES: accident_pool.append(w)
+			accident_planned_wave=accident_pool[accident_rng.randi_range(0,accident_pool.size()-1)]
 	gun = 0
 	zap = 0
 	saw = 0
@@ -621,6 +716,7 @@ func xp_wave_scale(w):
 
 func enemy_xp(kind,w=0):
 	if w<=0: w=wave
+	if kind==5: return XP_BASE[1]*2.0*xp_wave_scale(w)
 	return XP_BASE[kind]*xp_wave_scale(w)
 
 func xp_need():
@@ -653,10 +749,23 @@ func add_item_rank(item,rank):
 	if gained<=0: return 0
 	gear[item]+=gained
 	if item==SHIELD: shield=min(shield_max(),shield+SHIELD_UNIT*gained)
+	refresh_synergies()
 	return gained
 
 func begin_wave():
 	fields.clear()
+	if wave==accident_planned_wave and accident_stage==0:
+		accident_stage=1
+		accident_timer=ACCIDENT_WARNING
+		accident_alarm_cd=0.0
+		left=0
+		spawn_cd=0
+		boxes=[]
+		mobs.clear()
+		notify("АВАРИЯ НА СКЛАДЕ   •   СИСТЕМА ПИТАНИЯ НЕСТАБИЛЬНА",Color("ffb14e"))
+		sound(2)
+		sync_music()
+		return
 	left = wave_enemy_count()
 	spawn_cd = 0
 	boxes = BOXES.duplicate()
@@ -777,6 +886,7 @@ func draw_module_notice():
 func finish(win):
 	music.stop()
 	pending_weapon=-1
+	damage_panel_open=false
 	mode = "won" if win else "dead"
 	inventory_open = false
 	bullets.clear()
@@ -862,6 +972,14 @@ func _input(e):
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k = e.physical_keycode
 		if k==KEY_M: mute = not mute
+		if k==KEY_H:
+			if mode in ["run","pause","won","dead"] and not inventory_open and level_choices.is_empty() and pending_weapon<0:
+				damage_panel_open=not damage_panel_open
+				if damage_panel_open:
+					damage_panel_prev_mode=mode
+					if mode=="run": mode="pause"
+				elif damage_panel_prev_mode=="run": mode="run"
+				return
 		if pending_weapon>=0:
 			if k in [KEY_1,KEY_KP_1]: resolve_weapon(0)
 			elif k in [KEY_2,KEY_KP_2]: resolve_weapon(1)
@@ -879,6 +997,9 @@ func _input(e):
 			choice_key(k)
 		elif k==KEY_T and mode in ["run","pause"]:
 			inventory_open = not inventory_open
+			inventory_synergy_open=false
+		elif k==KEY_Y and inventory_open:
+			inventory_synergy_open=not inventory_synergy_open
 		elif k==KEY_Q and (mode=="pause" or inventory_open):
 			leave_to_menu()
 		elif inventory_open:
@@ -889,9 +1010,14 @@ func _input(e):
 			mode="pause" if mode=="run" else "run"
 		elif mode=="run" and k==KEY_E:
 			var chest=nearby_boss_chest()
-			if chest!=null: open_boss_chest(chest)
+			if accident_stage==3 and not accident_chest.is_empty() and pos.distance_to(accident_chest.p)<62.0:
+				open_accident_chest(accident_chest)
+			elif chest!=null: open_boss_chest(chest)
 			else: buy()
 	if e is InputEventMouseButton and e.pressed and e.button_index==1:
+		if damage_panel_open:
+			if DAMAGE_CLOSE_BUTTON.has_point(e.position): damage_panel_open=false
+			return
 		if pending_weapon>=0:
 			for i in 3:
 				if LEVEL_CARDS[i].has_point(e.position): resolve_weapon(i)
@@ -924,6 +1050,7 @@ func _input(e):
 		elif mode in ["won","dead"]:
 			if RESULT_AGAIN.has_point(e.position): start()
 			elif RESULT_HEROES.has_point(e.position): mode="menu"
+			elif RESULT_DAMAGE.has_point(e.position): damage_panel_open=true
 
 func price():
 	return 7+8*opened
@@ -1140,7 +1267,10 @@ func spawn(kind):
 	var life = [17,12,52,410,BRUTE_BASE_HP][kind]*wave_health_scale(wave)
 	if kind==3: life*={5:1.55,10:1.65,15:1.60,20:1.55}.get(wave,1.5)*BOSS_HEALTH_BUFF.get(wave,1.0)
 	var delay = SHOOT_FIRST if kind==2 else (BRUTE_FIRST if kind==4 else (2.25 if kind==3 else 2.5))
-	mobs.append({"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p,"stride":0.0,"lift":0.0,"phase":1,"pattern":0,"attack":"","dash":false,"batk":"","bdir":Vector2.RIGHT,"side":1.0 if int(p.x*0.13+p.y*0.07)%2==0 else -1.0,"ai_phase":fmod(p.x*0.017+p.y*0.011,TAU),"lunge":0.0,"ai_cd":DIVE_FIRST+fmod(abs(p.x*0.013+p.y*0.007),0.7)})
+	var armored=kind in [0,1,2] and wave>=ARMOR_FROM_WAVE and int(p.x*0.37+p.y*0.71+wave*17.0)%4==0
+	var m={"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p,"stride":0.0,"lift":0.0,"phase":1,"pattern":0,"attack":"","dash":false,"batk":"","bdir":Vector2.RIGHT,"side":1.0 if int(p.x*0.13+p.y*0.07)%2==0 else -1.0,"ai_phase":fmod(p.x*0.017+p.y*0.011,TAU),"lunge":0.0,"ai_cd":DIVE_FIRST+fmod(abs(p.x*0.013+p.y*0.007),0.7),"armored":armored,"armor":ARMOR_REDUCTION if armored else 0.0,"frame_vel":Vector2.ZERO}
+	if kind==6: m["energy"]=true
+	mobs.append(m)
 	if kind==3: sync_music()
 
 func boss_damage(base):
@@ -1276,23 +1406,41 @@ func roll_heart_drop(kind):
 	var chance=heart_drop_chance(kind)
 	return chance>0.0 and randf()<chance
 
-func hit(m,damage):
+func record_damage(source,amount):
+	if source=="" or amount<=0.0: return
+	damage_stats[source]=float(damage_stats.get(source,0.0))+amount
+
+func damage_ranked():
+	var rows=[]
+	for source in damage_stats:
+		if damage_stats[source]>0.0: rows.append({"name":source,"damage":damage_stats[source]})
+	rows.sort_custom(func(a,b): return a.damage>b.damage)
+	return rows
+
+func hit(m,damage,source=""):
+	var dealt=0.0
+	damage*=1.0-clampf(float(m.get("armor",0.0)),0.0,0.8)
 	if m.kind==3 and wave==20 and m.phase==2:
 		var barrier=float(m.get("energy_shield",0.0))
 		if barrier>0.0:
 			var barrier_hit=minf(barrier,damage)
 			m.energy_shield=barrier-barrier_hit
-			damage-=barrier_hit
+			dealt+=barrier_hit
 			m.flash=0.09
 			if m.energy_shield<=0.0001:
 				m.energy_shield=0.0
 				notify("ЭНЕРГОЩИТ РАЗРУШЕН",CYAN)
 				bursts.append({"p":m.p,"r":58,"t":0.34,"max":0.34,"core_shield_pop":true})
-			if damage<=0.0: return
+			# Пока барьер был активен, здоровье не меняется даже разрушительным ударом.
+			record_damage(source,dealt)
+			return
+	var life_before=m.life
 	m.life-=damage
-	m.flash=0.09
 	if m.kind==3 and wave==20 and m.phase==1 and m.life<=m.max*0.5:
 		m.life=m.max*0.5
+	dealt+=maxf(0.0,life_before-maxf(m.life,0.0))
+	record_damage(source,dealt)
+	m.flash=0.09
 	if m.life<=0:
 		mobs.erase(m)
 		kills+=1
@@ -1305,7 +1453,8 @@ func hit(m,damage):
 		var center=m.p.clamp(Vector2(36,85),Vector2(WORLD_W-36,WORLD_H-86))
 		if m.kind==3:
 			boss_chests.append({"p":center,"wave":wave,"pulse":0.0})
-		drops.append([center+Vector2(-10,0),[1,1,2,8,4][m.kind],0.0])
+		var coin_value=[1,1,2,8,4,3][m.kind]
+		drops.append([center+Vector2(-10,0),coin_value,0.0])
 		drops.append([center+Vector2(10,0),0,enemy_xp(m.kind,wave)])
 		if roll_heart_drop(m.kind):
 			var offset=Vector2.RIGHT.rotated(randf()*TAU)*randf_range(5.0,16.0)
@@ -1333,6 +1482,7 @@ func hurt(n):
 	if hp<=0: finish(false)
 
 func nearest(p,limit,skip):
+	if accident_dark(): limit=minf(limit,ACCIDENT_VISION)
 	var best = null
 	for m in mobs:
 		if skip.has(m): continue
@@ -1355,6 +1505,7 @@ func mob_bullet_damage(w=0):
 	return BULLET_DAMAGE+int(max(0,w-10)*0.15)+mob_pressure_damage(w)
 
 func mob_contact_damage(kind):
+	if kind==5: return energy_damage()
 	var base=[12,9,20,26,18][kind]
 	if kind==3: return boss_damage(base)+threat()
 	var pressure=mob_pressure_damage(wave) if kind!=4 else 0
@@ -1376,6 +1527,7 @@ func mob_pressure(w=0):
 	return clamp((w-1)/10.0,0.0,1.0)
 
 func mob_speed(kind):
+	if kind==5: return 58.0+wave*1.8+maxf(0.0,wave-10.0)*4.0
 	if kind==4: return (40.0+wave*2.6+max(0,wave-10)*11.0)*BRUTE_SPEED_MULT
 	if kind==1: return (75.0+wave_speed_bonus(wave))*1.10
 	return [75,0,52,70][kind]+wave_speed_bonus(wave)
@@ -1487,7 +1639,7 @@ func fire_plasma(pace):
 	if not target: return false
 	face=pos.direction_to(target.p)
 	if face==Vector2.ZERO: face=Vector2.RIGHT
-	shots.append({"p":pos,"v":face*355,"life":1.4,"damage":weapon_damage(4,ranks[4]),"plasma":true})
+	shots.append({"p":pos,"v":face*355,"life":1.4,"damage":weapon_damage(4,ranks[4]),"plasma":true,"source":"Плазменная пушка"})
 	cooldown[4]=weapon_interval(4,pace)
 	return true
 
@@ -1496,7 +1648,7 @@ func fire_pistol(pace):
 	if target==null: return false
 	face=pos.direction_to(target.p)
 	effects.append([pos+face*13,target.p,GOLD,0.075])
-	hit(target,weapon_damage(0,ranks[0],target.kind==3)*(2 if roll_critical(0) else 1))
+	hit(target,weapon_damage(0,ranks[0],target.kind==3)*(2 if roll_critical(0) else 1),"Пистолет")
 	cooldown[0]=weapon_interval(0,pace)
 	return true
 
@@ -1516,7 +1668,7 @@ func fire_shotgun(pace):
 	hits.sort_custom(func(a,b): return a[0]<b[0])
 	for i in range(min(SHOTGUN_TARGETS+int(ranks[1]>=4),hits.size())):
 		var victim=hits[i][1]
-		hit(victim,weapon_damage(1,ranks[1],victim.kind==3)*(2 if roll_critical(1) else 1))
+		hit(victim,weapon_damage(1,ranks[1],victim.kind==3)*(2 if roll_critical(1) else 1),"Дробовик")
 	var muzzle=pos+face*14.0
 	for off in [-0.52,-0.26,0.0,0.26,0.52]:
 		var dir=Vector2.RIGHT.rotated(face.angle()+off)
@@ -1525,7 +1677,7 @@ func fire_shotgun(pace):
 	return true
 
 func attack_range(id):
-	return AIM_RANGES[id]*(1.15 if workshop.installed(id,5) else 1.0)
+	return AIM_RANGES[id]*(1.15 if workshop.installed(id,5) else 1.0)*(0.5 if accident_dark() else 1.0)
 
 func roll_critical(id):
 	return workshop.installed(id,6) and randf()<0.05
@@ -1533,13 +1685,19 @@ func roll_critical(id):
 func fire_rifle(pace):
 	var target = nearest(pos,attack_range(2),[])
 	if target==null: return false
-	face=pos.direction_to(target.p)
+	var aim_point=target.p
+	if target.kind==2:
+		var flight=pos.distance_to(target.p)/RIFLE_SHOT_SPEED
+		aim_point=(target.p+target.get("frame_vel",Vector2.ZERO)*minf(0.55,flight)*RIFLE_LEAD).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
+	face=pos.direction_to(aim_point)
+	if face==Vector2.ZERO: face=Vector2.RIGHT
 	var muzzle=pos+face*15.0
 	var critical=roll_critical(2)
 	var multiplier=2 if critical else 1
-	shots.append({"critical":critical,"p":muzzle,"v":face*RIFLE_SHOT_SPEED,"life":RIFLE_SHOT_LIFE,"damage":weapon_damage(2,ranks[2])*multiplier,"boss_damage":weapon_damage(2,ranks[2],true)*multiplier})
+	shots.append({"critical":critical,"p":muzzle,"v":face*RIFLE_SHOT_SPEED,"life":RIFLE_SHOT_LIFE,"damage":weapon_damage(2,ranks[2])*multiplier,"boss_damage":weapon_damage(2,ranks[2],true)*multiplier,"source":"Автомат"})
 	effects.append([muzzle,muzzle+face*11,Color("8de9ff"),0.055])
-	cooldown[2]=weapon_interval(2,pace)
+	var rifle_pace=minf(pace,RIFLE_SOFT_PACE)+RIFLE_EXTRA_PACE_GAIN*maxf(0.0,pace-RIFLE_SOFT_PACE)
+	cooldown[2]=maxf(RIFLE_MIN_INTERVAL,weapon_interval(2,rifle_pace))
 	return true
 
 func fire_railgun(pace):
@@ -1557,7 +1715,7 @@ func fire_railgun(pace):
 	hits.sort_custom(func(a,b): return a[0]<b[0])
 	var damage=weapon_damage(3,rail_level)*crit("rail_crit")
 	for i in range(min(3+rail_level+bonus("pierce"),hits.size())):
-		hit(hits[i][1],damage)
+		hit(hits[i][1],damage,"Рельсотрон")
 	var start=pos+dir*16.0
 	beams.append({"a":start,"b":pos+dir*RAIL_RANGE,"t":0.24,"max":0.24})
 	rail_cd=weapon_interval(3,pace)
@@ -1566,7 +1724,7 @@ func fire_railgun(pace):
 
 func shot_victim(shot):
 	for m in mobs:
-		if shot.p.distance_to(m.p)<SHOT_HIT_RADIUS[m.kind]:
+		if shot.p.distance_to(m.p)<(24.0 if m.kind==5 else SHOT_HIT_RADIUS[m.kind]):
 			return m
 	return null
 
@@ -1610,17 +1768,21 @@ func combat(dt):
 			chain.append(m)
 			effects.append([source,m.p,CYAN,0.18])
 			source=m.p
-			hit(m,9+4.7*gear[2]+8*bonus("volt"))
+			hit(m,9+4.7*gear[2]+8*bonus("volt"),"Катушка")
+		if synergy_active("storm"):
+			for victim in chain:
+				victim["frost_stun"]=maxf(float(victim.get("frost_stun",0.0)),1.8)
+				effects.append([victim.p,victim.p,CYAN,0.24])
 		if gear[1]>0:
 			ice_pulse()
 
 		zap=1.65/speed
-	var rotation=speed*(1+0.15*bonus("spin"))
+	var rotation=speed*(1+0.15*bonus("spin"))*(1.22 if synergy_active("whirl") else 1.0)
 	saw_angle+=dt*5*rotation
 	if gear[4]>0 and saw<=0:
 		for m in mobs.duplicate():
 			if pos.distance_to(m.p)<65:
-				hit(m,(8+gear[4]*6.2+8*bonus("teeth"))*crit("saw_crit"))
+				hit(m,(8+gear[4]*6.2+8*bonus("teeth"))*crit("saw_crit"),"Пила")
 		saw=0.42/(rotation*(1+bonus("blade")))
 	if back_item==BACKPACK_ID:
 		backpack_cd-=dt
@@ -1635,13 +1797,13 @@ func combat(dt):
 				var side=Vector2(-dir.y,dir.x)*(3.0 if backpack_alt else -3.0)
 				var muzzle=pos+dir*8.0+side
 				backpack_alt=not backpack_alt
-				shots.append({"p":muzzle,"v":dir*BACKPACK_SHOT_SPEED,"life":BACKPACK_RANGE/BACKPACK_SHOT_SPEED,"damage":BACKPACK_DAMAGE+BACKPACK_LEVEL_DAMAGE*level,"backpack":true})
+				shots.append({"p":muzzle,"v":dir*BACKPACK_SHOT_SPEED,"life":BACKPACK_RANGE/BACKPACK_SHOT_SPEED,"damage":BACKPACK_DAMAGE+BACKPACK_LEVEL_DAMAGE*level,"backpack":true,"source":"Рюкзак"})
 				effects.append([muzzle,muzzle+dir*10.0,Color("ffe27a") if backpack_alt else Color("ffd166"),0.055])
 	return fired_any
 
 func ice_pulse():
 	for m in mobs.duplicate():
-		if is_chilled(m): hit(m,(8+3.25*gear[1]+8*bonus("ice_damage"))*crit("ice_crit"))
+		if is_chilled(m): hit(m,(8+3.25*gear[1]+8*bonus("ice_damage"))*crit("ice_crit"),"Кристалл")
 	effects.append([pos,pos,CYAN,0.25])
 
 func ice_radius():
@@ -1651,9 +1813,10 @@ func is_chilled(m):
 	return gear[1]>0 and pos.distance_to(m.p)<ice_radius()
 
 func monster_tint(m):
+	if m.kind==5: return ENERGY_COLORS[int(m.get("energy_type",0))%ENERGY_COLORS.size()]
 	var tint=[Color("b74158"),Color("95bb48"),Color("8260bd"),Color("eb423d"),Color("d9773a")][m.kind]
 	if m.flash>0: return WHITE
-	if is_chilled(m): tint=tint.lerp(ICE_TINT,0.48)
+	if is_slowed(m): tint=tint.lerp(ICE_TINT,0.48)
 	return tint
 
 func pickup_radius(skip_ranks=0):
@@ -1776,7 +1939,7 @@ func detonate_bomb():
 	bomb_cd=BOMB_INTERVAL-SORTIE
 	for enemy in mobs.duplicate():
 		if enemy.p.distance_squared_to(drone_mark)<=BOMB_RADIUS*BOMB_RADIUS:
-			hit(enemy,BOMB_DAMAGE)
+			hit(enemy,BOMB_DAMAGE,"Дрон")
 
 func update_drone(dt):
 	bomb_flash=maxf(0,bomb_flash-dt)
@@ -1819,7 +1982,7 @@ func update_drone(dt):
 		var victim=targets[i][1]
 		if not mobs.has(victim): continue
 		effects.append([origin,victim.p,Color("7de8ff"),0.22])
-		hit(victim,damage)
+		hit(victim,damage,"Дрон")
 
 func core_boss():
 	if wave!=20: return null
@@ -1851,6 +2014,157 @@ func update_core_hazard(dt):
 			finish(false)
 			return
 
+func accident_dark():
+	return accident_stage==2
+
+func energy_damage():
+	return round((7.0+0.55*wave)*10.0)/10.0
+
+func spawn_energy(index):
+	var center=Vector2(WORLD_W/2.0,WORLD_H/2.0)
+	var p=(center+Vector2.RIGHT.rotated(-PI/2.0+TAU*index/5.0)*255.0).clamp(Vector2(45,95),Vector2(WORLD_W-45,WORLD_H-90))
+	var life=17.0*(1.45+0.018*wave)*wave_health_scale(wave)
+	var m={"p":p,"kind":5,"energy_type":index,"life":life,"max":life,"flash":0.0,"cd":1.0+0.2*index,"aim":p,"stride":0.0,"lift":0.0,"phase":1,"pattern":0,"attack":"","dash":false,"batk":"","bdir":Vector2.RIGHT,"side":1.0 if index%2==0 else -1.0,"ai_phase":index*1.13,"lunge":0.0,"ai_cd":1.5,"armored":false,"armor":0.0,"frame_vel":Vector2.ZERO,"energy_cd":0.85+0.18*index,"energy_release":0.0}
+	mobs.append(m)
+
+func energy_tick(m,dt):
+	var etype=int(m.energy_type)
+	var c=pos-m.p
+	var d=maxf(c.length(),0.01)
+	var toward=c/d
+	var perp=Vector2(-toward.y,toward.x)*float(m.side)
+	var desired=[165.0,105.0,225.0,125.0,70.0][etype]
+	var dir=toward
+	if d>desired+24.0: dir=toward
+	elif d<desired-28.0: dir=-toward*0.75+perp*0.45
+	else: dir=(perp+toward*0.12).normalized()
+	var speed=mob_speed(5)*(1.28 if etype==4 else 1.0)
+	m.p=(m.p+dir.normalized()*speed*dt).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
+	m.frame_vel=dir.normalized()*speed
+	m.energy_cd=float(m.get("energy_cd",0.0))-dt
+	if m.energy_cd>0.0: return
+	var dmg=energy_damage()
+	match etype:
+		0:
+			var orb_dir=m.p.direction_to(pos)
+			if orb_dir==Vector2.ZERO: orb_dir=Vector2.RIGHT
+			bullets.append({"p":m.p,"v":orb_dir*190.0,"life":4.0,"damage":dmg,"energy":true})
+			m.energy_cd=2.35
+		1:
+			var marker=(pos+player_vel*0.22).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
+			energy_zones.append({"p":marker,"r":58.0,"t":0.62,"max":0.62,"damage":dmg})
+			m.energy_cd=2.15
+		2:
+			energy_zones.append({"p":pos,"r":122.0,"t":1.0,"max":1.0,"damage":dmg})
+			m.energy_cd=4.0
+		3:
+			for j in 6:
+				var orb_dir=Vector2.RIGHT.rotated(TAU*j/6.0+m.ai_phase+m.pattern*0.4)
+				bullets.append({"p":m.p,"v":orb_dir*155.0,"life":4.2,"damage":dmg,"energy":true})
+			m.pattern+=1
+			m.energy_cd=3.0
+		4:
+			energy_zones.append({"p":m.p,"r":145.0,"t":0.95,"max":0.95,"damage":dmg})
+			m.energy_cd=4.1
+	effects.append([m.p,m.p+Vector2.RIGHT.rotated(m.ai_phase)*18.0,ENERGY_COLORS[etype],0.23])
+
+func update_accident(dt):
+	if accident_stage==1:
+		accident_timer=maxf(0.0,accident_timer-dt)
+		accident_alarm_cd-=dt
+		if accident_alarm_cd<=0.0:
+			accident_alarm_cd=0.28
+			sound(4 if int(accident_timer*4.0)%2==0 else 2)
+		if accident_timer<=0.0:
+			accident_stage=2
+			for i in 5: spawn_energy(i)
+			notify("АВАРИЯ   •   СВЕТ ПОГАС   •   5 ЭНЕРГЕТИЧЕСКИХ СУЩЕСТВ",Color("ff9770"))
+	elif accident_stage==2:
+		for z in energy_zones.duplicate():
+			z.t-=dt
+			if z.t<=0.0:
+				if pos.distance_to(z.p)<=z.r:
+					hurt(float(z.damage))
+				energy_zones.erase(z)
+				if mode!="run": return
+		if mobs.is_empty():
+			accident_stage=3
+			energy_zones.clear()
+			accident_chest={"p":Vector2(WORLD_W/2.0,WORLD_H/2.0+70.0),"wave":wave,"pulse":0.0}
+			notify("АВАРИЯ УСТРАНЕНА   •   АВАРИЙНЫЙ ЯЩИК ЖДЁТ",Color("ffb14e"))
+			sound(4)
+
+func draw_energy_zones():
+	for z in energy_zones:
+		var alpha=clampf(z.t/maxf(z.max,0.001),0.0,1.0)
+		var charge=1.0-alpha
+		draw_circle(z.p,z.r,Color("7cc7ff",0.07+0.12*charge))
+		draw_arc(z.p,z.r,0,TAU,48,Color("8cdcff",0.48+0.45*charge),2.5)
+		draw_arc(z.p,maxf(3.0,z.r*(1.0-charge)),0,TAU,36,Color(WHITE,0.62),2.0)
+		for j in 8:
+			var d=Vector2.RIGHT.rotated(TAU*j/8.0+clock*1.7)*z.r*0.72
+			draw_line(z.p+d*0.35,z.p+d,Color("b8f2ff",0.30+0.35*charge),1.8)
+
+func draw_energy_overlay():
+	# Магические зоны и сферы остаются яркими поверх аварийной темноты.
+	draw_energy_zones()
+	for b in bullets:
+		if b.get("energy",false) or b.get("energy_orb",false):
+			draw_circle(b.p,12,Color("8cdcff",0.16))
+			draw_circle(b.p,6.0,Color("a8e9ff",0.94))
+			draw_circle(b.p,2.8,Color(WHITE,1.0))
+
+func draw_accident_lighting():
+	if accident_stage==1:
+		var flicker=(sin(clock*29.0)+sin(clock*47.0))*0.5
+		rect(0,0,960,540,Color(0.02,0.025,0.05,0.14+0.24*maxf(0.0,flicker)))
+		label(480,72,"⚠  НЕСТАБИЛЬНОЕ ПИТАНИЕ  ⚠",15,Color("ffb14e",0.8),0.5)
+	elif accident_dark():
+		var c=(pos-cam)*ZOOM
+		var radius=ACCIDENT_VISION*ZOOM
+		for i in 48:
+			var a=TAU*i/48.0; var b=TAU*(i+1)/48.0
+			draw_colored_polygon(PackedVector2Array([c+Vector2.RIGHT.rotated(a)*radius,c+Vector2.RIGHT.rotated(b)*radius,c+Vector2.RIGHT.rotated(b)*1200.0,c+Vector2.RIGHT.rotated(a)*1200.0]),Color(0.006,0.012,0.035,0.79))
+		draw_arc(c,radius,0,TAU,64,Color("6c9fc8",0.24),3.0)
+		var pulse=(sin(clock*6.0)+1.0)*0.5
+		for lamp in [Vector2(125,150),Vector2(WORLD_W-125,150),Vector2(125,WORLD_H-130),Vector2(WORLD_W-125,WORLD_H-130)]:
+			var lp=(lamp-cam)*ZOOM
+			if lp.x>-100 and lp.x<1060 and lp.y>-100 and lp.y<640:
+				draw_circle(lp,72+18*pulse,Color("ff2849",0.08+0.07*pulse))
+				draw_circle(lp,16+3*pulse,Color("ff405c",0.42+0.25*pulse))
+				draw_circle(lp,7,Color("ffc0c8",0.86))
+		label(480,68,"АВАРИЙНОЕ ОСВЕЩЕНИЕ   •   ОБЗОР И ДАЛЬНОСТЬ АТАКИ  −50%",12,Color("ffb0bc",0.92),0.5)
+
+func draw_accident_chest(chest):
+	var p=chest.p
+	var pulse=(sin(anim_time*5.0)+1.0)*0.5
+	glow(p,45.0+pulse*6.0,Color("ff873d"))
+	draw_circle(p+Vector2(0,14),24+pulse*2,Color(0,0,0,0.34))
+	draw_rect(Rect2(p.x-24,p.y-18,48,34),Color("611d23"))
+	draw_rect(Rect2(p.x-24,p.y-18,48,34),Color("ff9b4a"),false,3)
+	for i in 4:
+		draw_line(Vector2(p.x-19+i*11,p.y-18),Vector2(p.x-25+i*11,p.y-8),Color("ffd166"),4)
+	draw_rect(Rect2(p.x-26,p.y-2,52,6),Color("271318"))
+	draw_circle(p,10+2*pulse,Color("ff6b45"))
+	draw_circle(p,5.0,Color("fff2bd"))
+	label(p.x,p.y-28,"АВАРИЙНЫЙ ЯЩИК  •  БЕСПЛАТНО",11,Color("ffd166"),0.5)
+
+func open_accident_chest(chest):
+	if not accident_stage==3 or accident_chest.is_empty(): return
+	accident_chest={}
+	accident_stage=0
+	var id=box_weapon(randf()*0.5)
+	if id>=0:
+		offer_weapon(id)
+	else:
+		var rank=3 if randf()<0.45 else 2
+		var pool=item_pool()
+		if not pool.is_empty():
+			var item=pool.pick_random(); var before=gear[item]; var actual=add_item_rank(item,rank)
+			enqueue_loot({"type":"item","id":item,"name":LOOT[item],"color":[WHITE,WHITE,CYAN,Color("d89aff")][actual],"rarity":["","ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"][actual],"badge":("Ур. %d"%gear[item]) if before==0 else ("Ур. %d → %d"%[before,gear[item]]),"bonus":loot_item_bonus(item,actual)})
+	rest=0.35
+	sound(4)
+
 func tick(dt,direction):
 	safe-=dt
 	if shield_delay>0.0:
@@ -1860,6 +2174,7 @@ func tick(dt,direction):
 	note_time-=dt
 	update_loot(dt)
 	update_module_notice(dt)
+	update_synergy(dt)
 	workshop.show_rewards(self)
 	rail_pop=max(0.0,rail_pop-dt)
 	rail_show=max(0.0,rail_show-dt)
@@ -1878,6 +2193,9 @@ func tick(dt,direction):
 	pos=(pos+direction*dt*light*(1+0.15*bonus("sprint") if safe>0 else 1.0)*(190.0+gear[6]*10.0+9*bonus("stride"))).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
 	fields.update(self,dt,old_pos)
 	if mode!="run": return
+	if accident_stage>0:
+		update_accident(dt)
+		if mode!="run": return
 	var instant_vel=(pos-old_pos)/max(dt,0.0001)
 	player_vel=player_vel.lerp(instant_vel,min(1.0,dt*10.0))
 	update_camera()
@@ -1915,9 +2233,11 @@ func tick(dt,direction):
 	update_stance(dt,fired)
 	for m in mobs.duplicate():
 		m.flash-=dt
+		m["frost_stun"]=maxf(0.0,float(m.get("frost_stun",0.0))-dt)
+		var before_mob_move=m.p
 		var d=pos.distance_to(m.p)
 		var v=mob_speed(m.kind)
-		if is_chilled(m): v*=(0.68-0.04*bonus("slow"))*(1+0.035*threat())
+		if is_slowed(m): v*=(0.68-0.04*bonus("slow"))*(1+0.035*threat())
 		if m.kind==3:
 			boss_tick(m,dt,v)
 			if mode!="run": return
@@ -1930,9 +2250,12 @@ func tick(dt,direction):
 				fire_bullet(m)
 				m.cd=SHOOT_EVERY
 			mob_move(m,dt,v)
+		elif m.kind==5:
+			energy_tick(m,dt)
 		else:
 			mob_move(m,dt,v)
-		if pos.distance_to(m.p)<[19,17,25,34,32][m.kind]:
+		m["frame_vel"]=(m.p-before_mob_move)/maxf(dt,0.0001)
+		if pos.distance_to(m.p)<[19,17,25,34,32,22][m.kind]:
 			hurt(mob_contact_damage(m.kind))
 			if mode!="run": return
 	update_core_hazard(dt)
@@ -1950,8 +2273,8 @@ func tick(dt,direction):
 			if shot.has("plasma"):
 				bursts.append({"p":shot.p,"r":74,"t":0.32,"max":0.32,"plasma":true})
 				for m in mobs.duplicate():
-					if shot.p.distance_to(m.p)<=74: hit(m,damage)
-			else: hit(victim,shot.get("boss_damage",damage) if victim.kind==3 else damage)
+					if shot.p.distance_to(m.p)<=74: hit(m,damage,shot.get("source",""))
+			else: hit(victim,shot.get("boss_damage",damage) if victim.kind==3 else damage,shot.get("source",""))
 	for b in bullets.duplicate():
 		if b.has("turn"): b.v=b.v.rotated(b.turn*dt)
 		b.p+=b.v*dt
@@ -1976,9 +2299,10 @@ func tick(dt,direction):
 			effects.append([heart["p"],heart["p"]+Vector2(0,-18),Color("7dffad"),0.22])
 			sound(1)
 	var radius=pickup_radius()
+	var collect_synergy=synergy_active("collect")
 	for drop in drops.duplicate():
 		if pos.distance_to(drop[0])<radius:
-			drop[0]=drop[0].move_toward(pos,dt*570)
+			drop[0]=drop[0].move_toward(pos,dt*570*(1.65 if collect_synergy else 1.0))
 			if pos.distance_to(drop[0])<16:
 				drops.erase(drop)
 				sound(1)
@@ -1988,9 +2312,14 @@ func tick(dt,direction):
 					resources%=10
 					var heal=(PICKUP_HEAL*gear[5]+PICKUP_HEAL_BONUS*bonus("heal"))*(1-0.065*threat())
 					if hp>=cap*0.85: heal*=0.5
+					var regen_boost=synergy_active("regen") and shield>=shield_max()-0.01
+					if regen_boost: heal*=1.20
 					hp=min(cap,hp+heal)
+					if regen_boost: effects.append([pos,pos+Vector2(0,-24),Color("7dffad"),0.30])
+					if collect_synergy: effects.append([drop[0],drop[0]+Vector2(0,-10),GOLD,0.16])
 					continue
 				xp+=drop[2]*(1.0+0.10*bonus("extra"))
+				if collect_synergy: effects.append([drop[0],drop[0]+Vector2(0,-10),GOLD,0.16])
 				while xp>=xp_need():
 					xp-=xp_need()
 					level+=1
@@ -2001,7 +2330,7 @@ func tick(dt,direction):
 				if pending_choices>0:
 					open_level_choice()
 					return
-	if left==0 and mobs.is_empty():
+	if left==0 and mobs.is_empty() and accident_stage==0:
 		if not boss_chests.is_empty():
 			rest=5
 		elif wave==MAX_WAVES: finish(true)
@@ -2432,6 +2761,9 @@ func boss_sprite(m):
 func monster(m):
 	var k=m.kind
 	var p=m.p.round()
+	if k==5:
+		draw_energy_monster(m,p)
+		return
 	var s=[3,2,4,6,4][k]
 	draw_circle(p+Vector2(0,s*3),s*4,Color(0,0,0,0.3))
 	var tint=monster_tint(m)
@@ -2500,8 +2832,57 @@ func monster(m):
 		var charge=clamp(1.0-m.cd/SHOOT_WINDOW,0.0,1.0)
 		draw_arc(p,25+charge*5,0,TAU,28,Color("ff6bb5",0.35+0.4*charge),2.0)
 		draw_circle(p+Vector2(0,-4),2.0+2.5*charge,Color("ffe27a",0.55+0.35*charge))
+	if m.get("armored",false) and k in [0,1,2]: draw_armor_overlay(p,k)
+
+func draw_energy_monster(m,p):
+	var etype=int(m.energy_type)
+	var col=ENERGY_COLORS[etype]
+	var t=anim_time*3.6+m.ai_phase
+	draw_circle(p+Vector2(0,15),18,Color(0,0,0,0.34))
+	draw_circle(p,25+2*sin(t),Color(col,0.11))
+	draw_arc(p,23,-1.1,1.1,20,Color(col,0.46),2)
+	draw_circle(p,13.0+sin(t)*1.4,col.darkened(0.26))
+	draw_arc(p,13.0+sin(t)*1.4,0,TAU,28,col.lightened(0.24),2.2)
+	if etype==0:
+		for side in [-1,1]:
+			var s=p+Vector2.RIGHT.rotated(t*1.3+PI*side)*23
+			draw_circle(s,4.4,col.lightened(0.25)); draw_circle(s,2.0,WHITE)
+		draw_circle(p,5.5,Color("fff0fb"))
+	elif etype==1:
+		for j in 4:
+			var v=Vector2.RIGHT.rotated(t+j*PI/2)*16
+			draw_line(p,p+v,col.lightened(0.35),2.2)
+		draw_circle(p,4.0,WHITE)
+	elif etype==2:
+		draw_arc(p,19,t,t+PI*1.35,20,col.lightened(0.3),3)
+		draw_arc(p,19,t+PI,t+PI*2.3,20,Color(WHITE,0.64),1.5)
+	else:
+		var pts=PackedVector2Array()
+		for j in (6 if etype==3 else 10):
+			pts.append(p+Vector2.RIGHT.rotated(t+j*TAU/(6 if etype==3 else 10))*(17 if j%2==0 else 11))
+		draw_colored_polygon(pts,col.lightened(0.18))
+		var outline=PackedVector2Array(pts); outline.append(pts[0])
+		draw_polyline(outline,col.lightened(0.4),1.5)
+		draw_circle(p,4.5,Color("fff2d6"))
+	draw_rect(Rect2(p.x-18,p.y-31,36,4),Color(DARK,0.72))
+	draw_rect(Rect2(p.x-17,p.y-30,34,2),col)
+
+func draw_armor_overlay(p,k):
+	var r=[13.0,15.0,18.0][k]
+	var center=p+Vector2(0,[0.0,1.0,3.0][k])
+	draw_arc(center,r+1.0,-PI*0.94,-PI*0.06,18,DARK,6)
+	draw_arc(center,r+1.0,-PI*0.94,-PI*0.06,18,Color("cbdce8"),3.2)
+	for side in [-1,1]:
+		var bolt=center+Vector2(side*(r-1.0),1.5)
+		draw_circle(bolt,2.8,DARK)
+		draw_circle(bolt,1.7,Color("f4fbff"))
+	draw_arc(center,r*0.63,PI*1.10,PI*1.90,12,DARK,5)
+	draw_arc(center,r*0.63,PI*1.10,PI*1.90,12,Color("8eaec4"),2)
 
 func draw_saw(center,angle):
+	if synergy_active("whirl"):
+		draw_arc(center,17.0,angle,angle+PI*1.15,14,Color("ffd166",0.72),2.2)
+		draw_arc(center,20.0,angle+PI,angle+PI*1.55,10,Color("fff0ad",0.55),1.5)
 	var rim=PackedVector2Array()
 	for i in 10:
 		var axis=Vector2.RIGHT.rotated(angle+i*TAU/10)
@@ -2672,6 +3053,7 @@ func draw_core_shield(m):
 func arena_world():
 	if core_phase2_active(): draw_core_hazard_zone()
 	fields.draw(self)
+	draw_energy_zones()
 	for b in boxes:
 		var close=pos.distance_to(b)<49
 		var pulse=(sin(anim_time*3+b.x)+1)*0.5
@@ -2684,6 +3066,7 @@ func arena_world():
 		rect(b.x-21,b.y+15,42,1,Color(ink,0.75))
 		label(b.x,b.y+30,"%s М"%money(price()),14,ink,0.5)
 	for chest in boss_chests: draw_boss_chest(chest)
+	if accident_stage==3 and not accident_chest.is_empty(): draw_accident_chest(accident_chest)
 	for heart in hearts:
 		var hp0=heart["p"]
 		var big=bool(heart.get("full",false))
@@ -2868,7 +3251,14 @@ func arena_world():
 		draw_core_model(cp,0.82,1.0)
 
 	var boss_chest=nearby_boss_chest()
-	if boss_chest!=null:
+	var accident_near=accident_stage==3 and not accident_chest.is_empty() and pos.distance_to(accident_chest.p)<78.0
+	if accident_near:
+		var x=clamp(pos.x,170,WORLD_W-170)
+		var y=pos.y-57 if pos.y-cam.y>125 else pos.y+32
+		rect(x-160,y,320,27,DARK)
+		draw_rect(Rect2(x-160,y,320,27),Color("ff9b4a"),false,1)
+		label(x,y+19,"E   Аварийный ящик — бесплатно",14,Color("ffd166"),0.5)
+	elif boss_chest!=null:
 		var x=clamp(pos.x,170,WORLD_W-170)
 		var y=pos.y-57 if pos.y-cam.y>125 else pos.y+32
 		rect(x-156,y,312,27,DARK)
@@ -2963,13 +3353,17 @@ func arena_hud():
 		var core_shield=float(boss.get("energy_shield",0.0)) if wave==20 and boss.phase==2 else 0.0
 		var core_shield_max=maxf(float(boss.get("energy_shield_max",1.0)),1.0)
 		label(452 if core_shield>0.0 else 478,19,"%02d   /   %s   •   %d%%"%[wave,title,ceil(100*(boss.life/boss.max))],14,WHITE,0.5)
-		rect(344,28,268,7,Color("422938"))
-		rect(344,28,268*boss.life/boss.max,7,RED)
 		if core_shield>0.0:
-			rect(344,37,268,6,Color("153043"))
-			rect(344,37,268*clampf(core_shield/core_shield_max,0.0,1.0),6,Color("70efff"))
-			draw_rect(Rect2(344,37,268,6),Color("9bf7ff",0.8),false,1)
+			# Голубая полоса барьера всегда НАД шкалой здоровья и исчезает при пробитии.
+			rect(344,26,268,5,Color("153043"))
+			rect(344,26,268*clampf(core_shield/core_shield_max,0.0,1.0),5,Color("70efff"))
+			draw_rect(Rect2(344,26,268,5),Color("9bf7ff",0.9),false,1)
+			rect(344,33,268,7,Color("422938"))
+			rect(344,33,268*boss.life/boss.max,7,RED)
 			label(633,19,"ЩИТ  %d%%"%ceil(100*core_shield/core_shield_max),11,Color("9bf7ff"),1)
+		else:
+			rect(344,29,268,7,Color("422938"))
+			rect(344,29,268*boss.life/boss.max,7,RED)
 	else:
 		label(480,29,"ВОЛНА  %02d / %d"%[wave,MAX_WAVES],21,WHITE,0.5)
 	label(635,28,"ВРАГИ   %02d"%(left+mobs.size()),15,GREY)
@@ -2983,9 +3377,11 @@ func arena_hud():
 		var width=ThemeDB.fallback_font.get_string_size(notice,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
 		label(space/2,526,notice,mini(16,floori(16*(space-16)/maxf(1,width))),note_color,0.5)
 	if gear[1] and gear[2]: label(31,176 if not module_current.is_empty() else 94,"ЛЕДЯНАЯ БУРЯ",14,CYAN)
+	if mode=="run": label(946,68,"H  —  УРОН",11,Color("7ba9bc"),1)
 	weapon_slots()
 	draw_loot_notice()
 	draw_module_notice()
+	draw_synergy_notice()
 
 func draw_item_icon(i,p,dim,fade=1.0,size_px=44.0):
 	var size=Vector2.ONE*size_px
@@ -3199,6 +3595,12 @@ func stat_text(v,unit):
 	if unit=="hp": return ("+" if v>0.0 else "")+s+" ОЗ"
 	return s
 
+func stat_gain_text(row):
+	var v=float(row["gain"]); var unit=row["unit"]
+	if v<=0.0001: return stat_text(v,unit)
+	if unit in ["radius","px","hp"]: return stat_text(v,unit)
+	return "+"+stat_text(v,unit)
+
 func item_stat_rows(i):
 	var n=max(1,gear[i])
 	var rows=[]
@@ -3260,12 +3662,15 @@ func inventory():
 	rect(px,py,96,2,CYAN)
 	rect(px+pw-96,py,96,2,CYAN)
 	label(px+28,py+30,"СКЛАД  07   /   СНАРЯЖЕНИЕ",13,Color("7f9bb0"),0)
-	label(px+26,py+66,"ИНВЕНТАРЬ",30,GOLD,0)
-	label(px+pw-28,py+30,"W/S — выбрать   •   T / ESC — закрыть",13,GREY,1)
+	label(px+26,py+66,"СИНЕРГИИ" if inventory_synergy_open else "ИНВЕНТАРЬ",30,CYAN if inventory_synergy_open else GOLD,0)
+	label(px+pw-28,py+30,"Y — синергии   •   T / ESC — закрыть",13,GREY,1)
 	var found=owned_items()
 	label(px+pw-28,py+63,"ПРЕДМЕТЫ   %d / %d"%[found,LOOT.size()],16,CYAN,1)
 	draw_equipment_slots(Vector2(px+252,py+11),true)
 	rect(px+24,py+78,pw-48,1,Color("214052"))
+	if inventory_synergy_open:
+		draw_inventory_synergies(px,py,pw,ph)
+		return
 	inventory_cursor=clampi(inventory_cursor,0,LOOT.size()-1)
 	var lx=px+22
 	var ly=py+88
@@ -3304,20 +3709,25 @@ func inventory():
 	for j in desc_lines.size(): label(rx+97,ly+86+j*16,desc_lines[j],13,GREY,0)
 	rect(rx+16,ly+116,rw-32,1,Color("214052"))
 	if i in [7,8] and rail_level<=0: label(rx+rw-18,ly+101,"НЕАКТИВЕН БЕЗ РЕЛЬСОТРОНА",11,Color("ff8b9b"),1)
-	label(rx+18,ly+136,"ХАРАКТЕРИСТИКА",11,GREY,0)
-	label(rx+318,ly+136,"ИСХОДНО",11,GREY,1)
-	label(rx+412,ly+136,"СЕЙЧАС",11,GREY,1)
-	label(rx+rw-18,ly+136,"ПРИРОСТ",11,GREY,1)
 	var rows=item_stat_rows(i)
+	var stats_bottom=ly+160+(rows.size()-1)*23+8
+	rect(rx+338,ly+122,84,stats_bottom-(ly+122),Color("12435b"))
+	draw_rect(Rect2(rx+338,ly+122,84,stats_bottom-(ly+122)),Color(CYAN,0.72),false,1)
+	rect(rx+338,ly+122,84,3,CYAN)
+	rect(rx+338,ly+122,3,stats_bottom-(ly+122),CYAN)
+	label(rx+18,ly+136,"ХАРАКТЕРИСТИКА",11,Color("66869a"),0)
+	label(rx+318,ly+136,"ИСХОДНО",11,Color("66869a"),1)
+	label(rx+412,ly+136,"СЕЙЧАС",12,Color("effcff"),1)
+	label(rx+rw-18,ly+136,"ПРИРОСТ",11,Color("66869a"),1)
 	for r in rows.size():
 		var row=rows[r]
 		var yy=ly+160+r*23
 		if r%2==0: rect(rx+12,yy-15,rw-24,22,Color(1,1,1,0.025))
-		label(rx+18,yy,row["label"],13,Color("d6e3ed"),0)
-		label(rx+318,yy,stat_text(row["base"],row["unit"]),13,WHITE,1)
+		label(rx+18,yy,row["label"],13,Color("c7d7e4"),0)
+		label(rx+318,yy,stat_text(row["base"],row["unit"]),12,Color("7692a5"),1)
 		if have:
-			label(rx+412,yy,stat_text(row["current"],row["unit"]),13,CYAN,1)
-			label(rx+rw-18,yy,("+" if row["gain"]>0.0001 else "")+stat_text(row["gain"],row["unit"]),13,CYAN if row["gain"]>0.0001 else GREY,1)
+			label(rx+412,yy,stat_text(row["current"],row["unit"]),14,Color("f4fdff"),1)
+			label(rx+rw-18,yy,stat_gain_text(row),12,Color("78a9ba") if row["gain"]>0.0001 else Color("526c7d"),1)
 		else:
 			label(rx+412,yy,"—",13,GREY,1)
 			label(rx+rw-18,yy,"—",13,GREY,1)
@@ -3330,6 +3740,37 @@ func inventory():
 	rect(px+24,py+ph-30,pw-48,1,Color("214052"))
 	label(px+26,py+ph-10,"Боевых аксессуаров: %d / %d   •   лимит уровня: %d"%[combat_count(),COMBAT_ITEMS.size(),MAX_LEVEL],13,GREY,0)
 	label(px+pw-174,py+ph-10,"Q — ВЫЙТИ В МЕНЮ",13,CYAN,1)
+	label(px+pw-26,py+ph-10,"СМЕНА НА ПАУЗЕ",13,GOLD,1)
+
+func draw_inventory_synergies(px,py,pw,ph):
+	rect(px+22,py+88,pw-44,ph-126,Color("0a1927"))
+	draw_rect(Rect2(px+22,py+88,pw-44,ph-126),Color("27506a"),false,1)
+	label(px+40,py+112,"СИНЕРГИИ АКСЕССУАРОВ",13,Color("81dff5"),0)
+	label(px+pw-40,py+112,"Оба предмета достигают 5-го уровня — эффект включается сам",12,Color("8da9ba"),1)
+	for i in SYNERGIES.size():
+		var e=SYNERGIES[i]
+		var active=synergy_active(e.id)
+		var x=px+40; var y=py+128+i*82; var w=pw-80; var h=75
+		rect(x,y,w,h,Color("11344a") if active else Color("0e2233"))
+		draw_rect(Rect2(x,y,w,h),Color("65e4fa") if active else Color("38556a"),false,2 if active else 1)
+		rect(x,y,4,h,Color("65e4fa") if active else Color("35485c"))
+		draw_item_icon(int(e.a),Vector2(x+35,y+36),false,1.0,32.0)
+		draw_item_icon(int(e.b),Vector2(x+72,y+36),false,1.0,32.0)
+		label(x+105,y+24,e.name,19,WHITE if active else Color("abcddd"),0)
+		var la=int(gear[int(e.a)]); var lb=int(gear[int(e.b)])
+		var progress="%s %d/5   +   %s %d/5"%[LOOT[int(e.a)],la,LOOT[int(e.b)],lb]
+		label(x+w-18,y+22,"АКТИВНО" if active else progress,13,Color("7ff0ff") if active else GOLD,1)
+		if active:
+			label(x+105,y+43,e.desc,13,Color("e3f8ff"),0)
+			label(x+105,y+60,e.bonus,11,Color("82cfe2"),0)
+		else:
+			label(x+105,y+43,"Условие: оба аксессуара до 5-го уровня",13,Color("8faabd"),0)
+			var frac=(minf(la,5.0)+minf(lb,5.0))/10.0
+			rect(x+105,y+53,230,6,Color("071520"))
+			rect(x+105,y+53,230*frac,6,Color("60cbe5"))
+			label(x+w-18,y+48,e.bonus,11,Color("66889c"),1)
+	rect(px+24,py+ph-30,pw-48,1,Color("214052"))
+	label(px+26,py+ph-10,"Y — вернуться к предметам   •   T / ESC — закрыть   •   Q — выйти в меню",13,GREY,0)
 	label(px+pw-26,py+ph-10,"СМЕНА НА ПАУЗЕ",13,GOLD,1)
 
 func pause_button(r,text,c):
@@ -3503,7 +3944,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.8.5",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.8.6",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)
@@ -3565,7 +4006,42 @@ func draw_result_screen(win):
 		label(sx+72,294,stats[i][1],26,tint.lightened(0.22) if i==0 else WHITE,0.5)
 	result_button(RESULT_AGAIN,"Ещё раз",tint,true)
 	result_button(RESULT_HEROES,"Выбор героя",partner)
-	label(480,450,"Результат записан в профиль",12,tint.lightened(0.25),0.5)
+	result_button(RESULT_DAMAGE,"Статистика урона",CYAN)
+	label(480,475,"Результат записан в профиль   •   H — статистика урона",11,tint.lightened(0.25),0.5)
+
+func draw_damage_panel():
+	rect(0,0,960,540,Color(0.02,0.04,0.07,0.94))
+	var panel=Rect2(120,64,720,420)
+	rect(panel.position.x+5,panel.position.y+6,panel.size.x,panel.size.y,Color(0,0,0,0.35))
+	rect(panel.position.x,panel.position.y,panel.size.x,panel.size.y,Color("0b1928"))
+	draw_rect(panel,Color("64d8ec",0.78),false,2)
+	rect(panel.position.x,panel.position.y,panel.size.x,5,CYAN)
+	label(480,105,"СТАТИСТИКА УРОНА",27,WHITE,0.5)
+	label(480,127,"Фактический урон по здоровью и энергощиту • без урона сверх остатка",12,Color("8fb8c9"),0.5)
+	pause_button(DAMAGE_CLOSE_BUTTON,"Закрыть  [H]",CYAN)
+	var rows=damage_ranked()
+	if rows.is_empty():
+		label(480,280,"Урон ещё не нанесён",22,GREY,0.5)
+		label(480,310,"Откройте панель после первых попаданий или на экране итогов",13,Color("6d8796"),0.5)
+		return
+	var total=0.0
+	for row in rows: total+=row.damage
+	var maximum=maxf(rows[0].damage,1.0)
+	label(154,160,"ИСТОЧНИК",11,Color("7b9bae"),0)
+	label(655,160,"ФАКТИЧЕСКИЙ УРОН",11,Color("7b9bae"),1)
+	label(810,160,"ДОЛЯ",11,Color("7b9bae"),1)
+	var pal=[Color("ffd166"),Color("5be0ff"),Color("ff7da8"),Color("a79cff"),Color("79efb1"),Color("ffad6b")]
+	for i in range(min(rows.size(),11)):
+		var row=rows[i]; var y=184+i*28
+		rect(146,y-18,674,25,Color("102b3f") if i%2==0 else Color("0d2234"))
+		rect(146,y-18,3,25,pal[i%pal.size()])
+		label(160,y-1,"%d. %s"%[i+1,row.name],15,WHITE,0)
+		rect(394,y-13,210,14,Color("07131f"))
+		rect(394,y-13,210*clampf(row.damage/maximum,0.0,1.0),14,pal[i%pal.size()])
+		label(738,y-1,"%s"%num(row.damage,1),15,WHITE,1)
+		label(810,y-1,"%d%%"%roundi(100*row.damage/total),13,Color("b7d8e8"),1)
+	if rows.size()>11: label(480,470,"… и ещё %d источников"%(rows.size()-11),12,GREY,0.5)
+	label(480,467,"Всего: %s урона    •    H — открыть/закрыть"%num(total,1),13,CYAN,0.5)
 
 func _draw():
 	if mode=="workshop":
@@ -3578,7 +4054,15 @@ func _draw():
 	warehouse()
 	arena_world()
 	draw_set_transform(Vector2.ZERO)
+	draw_accident_lighting()
+	if accident_dark():
+		draw_set_transform(-cam*ZOOM,0.0,Vector2.ONE*ZOOM)
+		draw_energy_overlay()
+		draw_set_transform(Vector2.ZERO)
 	arena_hud()
+	if damage_panel_open:
+		draw_damage_panel()
+		return
 	if pending_weapon>=0:
 		weapon_offer()
 		return

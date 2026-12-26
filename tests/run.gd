@@ -803,7 +803,7 @@ func check():
 	g.record=0
 	g.boss10=false
 	g.hero=0
-	seed(13)
+	seed(17)
 	g.start()
 	var bosses=0
 	var last=0
