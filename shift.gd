@@ -2234,6 +2234,33 @@ func boss_warning(m):
 				points.append(points[-1]+dir*19)
 			draw_polyline(points,Color(RARITY_EPIC,0.72),2)
 		return
+	if m.attack=="lanes":
+		var pulse=(sin(clock*15.0)+1.0)*0.5
+		for zi in attack_zones(m).size():
+			var zone=attack_zones(m)[zi]
+			# Три отдельных луча: каждая полоса ярко обведена, заполняется сверху
+			# по мере готовности залпа и подписана общим таймером.
+			draw_rect(zone,Color("ff214f",0.23+0.10*charge+0.06*pulse))
+			draw_rect(Rect2(zone.position,Vector2(zone.size.x,zone.size.y*charge)),Color("ffc857",0.22+0.12*charge))
+			draw_rect(zone.grow(-3),Color("ff526e",0.95),false,1.5)
+			draw_rect(zone,Color(WHITE,0.72+0.24*pulse),false,3.0)
+			draw_line(Vector2(zone.position.x+4,zone.position.y),Vector2(zone.position.x+4,zone.end.y),Color("ffd166",0.8),2.0)
+			draw_line(Vector2(zone.end.x-4,zone.position.y),Vector2(zone.end.x-4,zone.end.y),Color("ffd166",0.8),2.0)
+			lane_arrows(zone,charge,Color(WHITE,0.88))
+			var front_y=zone.position.y+zone.size.y*charge
+			draw_line(Vector2(zone.position.x,front_y),Vector2(zone.end.x,front_y),Color(WHITE,0.95),3.0)
+			for side in [-1,1]:
+				draw_line(Vector2(zone.position.x if side<0 else zone.end.x,zone.position.y),Vector2(zone.position.x if side<0 else zone.end.x,zone.end.y),Color("ff335d"),6.0)
+		var label_x=clampf(m.aim.x,cam.x+178.0,cam.x+VIEW_W-178.0)
+		var label_y=maxf(cam.y+112.0,m.aim.y-120.0)
+		rect(label_x-164,label_y-32,328,74,Color(DARK,0.94))
+		draw_rect(Rect2(label_x-164,label_y-32,328,74),Color("ffd166",0.92),false,2)
+		label(label_x,label_y-10,"ТРИ ЛУЧА  •  ЗАЛП ЧЕРЕЗ %.1f с"%m.cd,16,Color("ffe9a3"),0.5)
+		rect(label_x-112,label_y+1,224,8,Color("431a2c"))
+		rect(label_x-112,label_y+1,224*charge,8,Color("ff526e"))
+		draw_rect(Rect2(label_x-112,label_y+1,224,8),Color(WHITE,0.65),false,1)
+		label(label_x,label_y+30,"Выйди из красных полос — между ними проход",11,Color("ffd6df"),0.5)
+		return
 	if m.attack=="dash" or m.dash:
 		draw_line(m.p,m.aim,Color(RED,0.22),68)
 		var normal=m.p.direction_to(m.aim).orthogonal()*34
@@ -2242,7 +2269,7 @@ func boss_warning(m):
 	elif m.attack=="fan":
 		for dir in fan_dirs(m):
 			draw_line(m.p,m.p+dir*550,Color(GOLD,0.65),2)
-	elif m.attack in ["cross","mines","lanes"]:
+	elif m.attack in ["cross","mines"]:
 		for zone in attack_zones(m):
 			if m.attack in ["cross","lanes"]:
 				draw_rect(zone,Color(RED,0.19))
@@ -2793,10 +2820,16 @@ func arena_world():
 			continue
 		if burst.has("zone"):
 			if burst.cross:
-				draw_rect(burst.zone,Color(GOLD,fade*0.6))
 				if burst.get("lanes",false):
+					draw_rect(burst.zone,Color("ff315e",fade*0.48))
+					draw_rect(burst.zone,Color("ffe066",fade),false,3.0)
+					draw_rect(burst.zone.grow(-7.0),Color(WHITE,0.9*fade),false,1.5)
 					var center=burst.zone.get_center()
-					draw_line(center-Vector2(0,300),center+Vector2(0,300),Color(WHITE,fade),2+14*fade)
+					draw_line(Vector2(center.x,burst.zone.position.y),Vector2(center.x,burst.zone.end.y),Color("fff4bf",fade),5.0+12.0*fade)
+					draw_line(Vector2(burst.zone.position.x+7,burst.zone.position.y),Vector2(burst.zone.position.x+7,burst.zone.end.y),Color("ffd166",fade),2.0)
+					draw_line(Vector2(burst.zone.end.x-7,burst.zone.position.y),Vector2(burst.zone.end.x-7,burst.zone.end.y),Color("ffd166",fade),2.0)
+				else:
+					draw_rect(burst.zone,Color(GOLD,fade*0.6))
 			else: draw_circle(burst.p,burst.r,Color(RARITY_EPIC,fade*0.6))
 			continue
 		if burst.has("plasma"):

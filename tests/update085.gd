@@ -71,6 +71,10 @@ func check():
 	g.wave=15; var c15=g.mob_contact_damage(0); var b15=g.mob_bullet_damage(15)
 	assert(c14>c10 and c15>c14 and b14>=b10 and b15>b14)
 	assert(g.BOSS_DAMAGE_BUFF[5]==1.22 and g.BOSS_ATTACK_INTERVAL_P1==2.052 and g.BOSS_HEALTH_BUFF[5]==1.38)
+	# Полосовая атака Тарана: усиленная телеграмма рисуется без ошибок.
+	g.start(); g.left=0; g.mobs.clear(); g.gun=999.0; g.wave=10; g.spawn(3)
+	var tarant=g.mobs[0]; tarant.attack="lanes"; tarant.aim=g.pos; tarant.cd=0.55
+	g.queue_redraw(); await process_frame
 	# 7. Ядро: темп, энергощит, фиксированный урон и опасная зона II фазы.
 	assert(is_equal_approx(g.CORE_PHASE1_INTERVAL,2.052*0.93))
 	assert(g.CORE_PHASE1_INTERVAL<2.052 and g.CORE_RHYTHM.max()<1.22 and g.CORE_RHYTHM.max()<1.485)
