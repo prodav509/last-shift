@@ -1,5 +1,8 @@
 extends Node2D
 
+var events=preload("res://events.gd").new()
+var boss_art=preload("res://boss_art.gd").new()
+var squad=preload("res://guardians.gd").new()
 var workshop=preload("res://workshop.gd").new()
 
 const LOOT = ["Магнит","Кристалл","Катушка","Часы","Пила","Аптечка","Турбина","Лазер","Импульсный модуль","Щит","Плазменный орб","Токсичная капсула","Отражатель"]
@@ -274,19 +277,22 @@ const WEAPONS=["Пистолет","Дробовик","Автомат","Рель�
 const BLUE=Color("50acff")
 const PLASMA_DROP_RATE=0.08
 const BOSS_NAMES={5:"НАДЗИРАТЕЛЬ",10:"ТАРАН",15:"ПРИЗЫВАТЕЛЬ",20:"ЯДРО СКЛАДА"}
-const BOSS_HEALTH_BUFF={5:1.38,10:1.33,15:1.43,20:1.38}
-const BOSS_DAMAGE_BUFF={5:1.22,10:1.25,15:1.30,20:1.38}
+const BOSS_HEALTH_BUFF={5:1.49,10:1.44,15:1.56,20:1.59}
+const BOSS_DAMAGE_BUFF={5:1.27,10:1.30,15:1.36,20:1.44}
 const BOSS_ENERGY_DAMAGE=10.0
-const BOSS_REWARD_WEIGHTS=[0.60,0.30,0.10]
-const BOSS_REWARD_ROLLS={"rare":0.30,"epic":0.10}
+const BOSS_REWARD_ROLLS={"common":0.60,"rare":0.30,"epic":0.10}
 const BACKPACK_ID="backpack_minigun"
 const BOSS_REWARD_TABLES={
-	5:["reserved_warden_1","plate",VEST_ID],
-	10:["reserved_ram_1","boots",BACKPACK_ID],
-	15:["reserved_summoner_1","sphere",DRONE_ID],
-	20:["reserved_core_1","reactor",CORE_ID],
+	5:["medbox","plate",VEST_ID],
+	10:["booster","boots",BACKPACK_ID],
+	15:["module","sphere",DRONE_ID],
+	20:["battery","reactor",CORE_ID],
 }
 const BOSS_REWARD_INFO={
+	"medbox":{"name":"Аптечный контейнер","rarity":"ОБЫЧНАЯ","badge":"Разовый предмет","color":WHITE,"bonus":"Восстанавливает 25 ОЗ"},
+	"booster":{"name":"Ускоритель","rarity":"ОБЫЧНАЯ","badge":"Пассивная","color":WHITE,"bonus":"+5% к скорости ходьбы до конца смены"},
+	"module":{"name":"Энергетический модуль","rarity":"ОБЫЧНАЯ","badge":"Пассивная","color":WHITE,"bonus":"+5% к частоте атак до конца смены"},
+	"battery":{"name":"Энергетический аккумулятор","rarity":"ОБЫЧНАЯ","badge":"Разовый предмет","color":WHITE,"bonus":"Полный заряд щита и лечение на 30% максимума ОЗ"},
 	BACKPACK_ID:{"name":"Рюкзак с мини-пулемётом","rarity":"ЭПИЧЕСКИЙ","badge":"СПИНА","color":RARITY_EPIC,"bonus":"Мини-пулемёт стреляет каждые 0,085 с в радиусе 270 px"},
 	VEST_ID:{"name":"Импульсный жилет","rarity":"ЭПИЧЕСКИЙ","badge":"КОРПУС","color":RARITY_EPIC,"bonus":"Раз в 25 с отталкивает врагов и снижает урон на 20% на 2 с"},
 	DRONE_ID:{"name":"Дрон-помощник","rarity":"ЭПИЧЕСКИЙ","badge":"ПОМОЩНИК","color":RARITY_EPIC,"bonus":"Бьёт до 3 целей каждые 2,2 с и сбрасывает бомбы"},
@@ -313,31 +319,36 @@ const BONUS_POOLS=[
 	["stride","sprint"],["laser","rail_speed","rail_crit"],["cycle","pierce"],["recharge"],
 	["pulse","wave_radius","pulse_rate"],["acid","cloud","linger"],["mirror","reset"]
 ]
-const BONUS_LABELS={
-	"pulse":"Урон +8","wave_radius":"Радиус +6,9%","pulse_rate":"Частота +10%",
-	"acid":"Урон +3","cloud":"Радиус +11,5%","linger":"Время действия +0,5 с",
-	"mirror":"Возврат урона +8%","reset":"Частота отражения +12%",
-	"pull":"Радиус подбора +12,8%","extra":"Монеты и опыт +10%",
-	"frost":"Радиус +11,1%","ice_damage":"Урон +8","ice_crit":"Шанс крита +5%","slow":"Замедление +4%",
-	"volt":"Урон +8","reach":"Дальность +9,8%","links":"Целей +1",
-	"haste":"Частота атак +8%","amplify":"Частота атак +2% за уровень",
-	"teeth":"Урон +8","saw_crit":"Шанс крита +5%","spin":"Скорость вращения +15%","blade":"Количество пил +1","orbit":"Радиус вращения +8,3%",
-	"heal":"Лечение за золото +0,12 ОЗ","capacity":"Запас ОЗ +12","recovery":"Лечение за уровень +6 ОЗ",
-	"stride":"Скорость передвижения +4,7%","sprint":"Скорость после удара +15%",
-	"laser":"Урон +9,3","rail_speed":"Частота стрельбы +12%","rail_crit":"Шанс крита +5%",
-	"plating":"Запас +3","recharge":"Заряд +2 за 20 убийств",
-	"cycle":"Частота стрельбы +15%","pierce":"Пробитие +1 цель",
-	"accel":"Скорость притяжения +10%","ward":"Восстановление +10%",
-	"bounce":"Урон отражения +4","arc":"Частота молнии +8%",
-	"winter":"+2 урона за уровень","momentum":"Скорость передвижения +3%",
-	"burst":"Лечение +2 ОЗ за 10 убийств","conduct":"Урон рельсотрона +4%","reserve":"Запас ОЗ +2"
+# Минимум, максимум, размер единицы в формулах и подпись броска.
+const ROLLS={
+	"pulse":[5,11,8,"Урон +%s"], "wave_radius":[8,17,12,"Радиус +%s"], "pulse_rate":[6,14,10,"Частота +%s%%"],
+	"acid":[2,5,3,"Урон +%s"], "cloud":[6,13,9,"Радиус +%s"], "linger":[1,2,1,"Длительность +%s с"],
+	"mirror":[5,10,8,"Отражение +%s%%"], "reset":[8,16,12,"Частота отражения +%s%%"],
+	"pull":[7,14,10,"Радиус подбора +%s"], "extra":[6,13,10,"Монеты и опыт +%s%%"],
+	"frost":[8,16,12,"Радиус +%s"], "ice_damage":[5,11,8,"Урон +%s"], "ice_crit":[3,7,5,"Шанс крита +%s%%"], "slow":[2,6,4,"Замедление +%s%%"],
+	"volt":[5,11,8,"Урон +%s"], "reach":[15,35,25,"Дальность +%s"], "links":[1,2,1,"Доп. целей +%s"],
+	"haste":[5,10,8,"Частота атак +%s%%"], "amplify":[1,2,2,"Частота атак +%s%% за уровень"],
+	"teeth":[5,10,8,"Урон +%s"], "saw_crit":[3,7,5,"Шанс крита +%s%%"], "spin":[9,19,15,"Скорость вращения +%s%%"],
+	"blade":[1,1,1,"Количество пил +%s"], "orbit":[3,7,5,"Радиус вращения +%s"],
+	"heal":[7,15,12,"Лечение за золото +%s ОЗ"], "capacity":[8,15,12,"Запас ОЗ +%s"], "recovery":[4,8,6,"Лечение за уровень +%s ОЗ"],
+	"stride":[6,12,9,"Скорость ходьбы +%s"], "sprint":[8,17,15,"Скорость после удара +%s%%"],
+	"laser":[7,12,9.3,"Урон +%s"], "rail_speed":[8,16,12,"Частота выстрелов +%s%%"], "rail_crit":[3,7,5,"Шанс крита +%s%%"],
+	"recharge":[1,3,2,"Восстанавливает %s ед. щита за 20 убийств"],
+	"cycle":[10,19,15,"Частота выстрелов +%s%%"], "pierce":[1,2,1,"Пробитие +%s"],
+	"accel":[7,14,10,"Скорость притяжения +%s%%"], "ward":[6,14,10,"Скорость зарядки +%s%%"],
+	"bounce":[3,6,4,"Урон отражения +%s"], "arc":[5,11,8,"Частота молнии +%s%%"],
+	"winter":[1,2,2,"Урон +%s за уровень"], "burst":[1,3,2,"Лечение +%s ОЗ за 10 убийств"],
+	"reserve":[2,4,2,"Запас здоровья +%s ОЗ"]
 }
 const CRATE_EXTRA={
-	0:["accel"],1:["winter"],2:["arc"],3:["burst"],6:["momentum"],
-	7:["conduct"],8:["conduct"],9:["ward"],12:["bounce","reserve"]
+	0:["accel"],1:["winter"],2:["arc"],3:["burst"],9:["ward"],12:["bounce"]
 }
+const SPECIAL=["winter","burst","bounce"]
+const CAPS={"blade":3,"orbit":40,"slow":40,"saw_crit":100,"ice_crit":100,"rail_crit":100,"sprint":80,"amplify":6,"winter":6,"linger":6,"wave_radius":175,"extra":100}
 var upgrades=0
 var perks={}
+var reserve_by_item={}
+var recovery_by_item={}
 var offers=[]
 var opened=0
 var resources=0
@@ -430,10 +441,8 @@ var inventory_cursor=0
 func bonus(key):
 	return perks.get(key,0)
 
-func is_special_bonus(key):
-	for pool in CRATE_EXTRA.values():
-		if key in pool: return true
-	return false
+func is_special_bonus(entry):
+	return (entry.key if entry is Dictionary else entry) in SPECIAL
 
 func keys_have_special(keys):
 	for key in keys:
@@ -477,29 +486,50 @@ func draw_synergy_notice():
 	d.merge({"type":"sync","color":CYAN,"badge":"Синергия активна"})
 	ui.toast(self,SYNERGY_NOTICE,d,minf(1,synergy_notice_time/0.35))
 
-func roll_bonus(item,crate=false,pending_rank=0):
+func bonus_limit(key):
+	if key=="links": return 10-coil_targets(1)
+	if key=="mirror": return maxi(0,roundi(100*(0.95-kit.ratio(self)-0.03)))
+	return CAPS.get(key,10000)-roundi(bonus(key)*ROLLS[key][2])
+
+func crate_rarity(roll):
+	return 3 if roll<0.10 else (2 if roll<0.40 else 1)
+
+func roll_bonus(item,crate=false,rank=0):
 	var pool=BONUS_POOLS[item].duplicate()
 	if crate: pool.append_array(CRATE_EXTRA.get(item,[]))
-	if item==REFLECT and kit.ratio(self)+0.03*(pending_rank if crate else 1)+0.08>0.95001: pool.erase("mirror")
-	if item==2 and coil_targets(pending_rank if crate else 1)>=10: pool.erase("links")
-	if saw_radius()>=100: pool.erase("orbit")
-	if bonus("blade")>=MAX_SAWS-1: pool.erase("blade")
-	if bonus("slow")>=10: pool.erase("slow")
-	for key in ["saw_crit","ice_crit","rail_crit"]:
-		if bonus(key)>=20: pool.erase(key)
-	# Если все три ограниченных улучшения пилы исчерпаны, оставляем третий вариант.
-	if crate and item==4 and pool.size()<3: pool.append("reserve")
-	pool.shuffle()
+	pool=pool.filter(func(k): return bonus_limit(k)>0)
+	if item==1 and not gear[2] and not bonus("ice_damage") and not bonus("winter"): pool.erase("ice_crit")
 	var roll=randf()
-	if crate: return pool.slice(0,3 if roll<0.10 else (2 if roll<0.40 else 1))
-	return pool.slice(0,2 if roll<0.20 else 1)
+	var count=rank if rank else (crate_rarity(roll) if crate else (2 if roll<0.2 else 1))
+	if crate and pool.size()<count: pool.append("reserve")
+	if crate and pool.size()<count: pool.append("recovery")
+	pool.shuffle()
+	return pool.slice(0,count)
+
+func roll_offer(item,rank=0):
+	var result=[]
+	for key in roll_bonus(item,rank>0,rank):
+		var spec=ROLLS[key]
+		var hi=mini(spec[1],bonus_limit(key))
+		result.append({"key":key,"value":randi_range(mini(spec[0],hi),hi)})
+	return result
+
+func bonus_text(entry):
+	var key=entry.key if entry is Dictionary else entry
+	var amount=entry.value if entry is Dictionary else ROLLS[key][2]
+	if key=="pull": amount*=PICKUP_RADIUS_MULT*(1.1 if hero==0 else 1.0)
+	if key=="heal": amount*=0.01
+	if key=="linger": amount*=0.5
+	return ROLLS[key][3]%num(amount,2)
 
 func apply_bonuses(keys):
-	for key in keys:
-		perks[key]=bonus(key)+1
+	for entry in keys:
+		var key=entry.key if entry is Dictionary else entry
+		var amount=float(entry.value)/ROLLS[key][2] if entry is Dictionary else 1.0
+		perks[key]=bonus(key)+amount
 		if key=="plating": shield+=3
 		if key in ["capacity","reserve"]:
-			var extra=12 if key=="capacity" else 2
+			var extra=roundi(amount*(12 if key=="capacity" else 2))
 			cap+=extra
 			hp+=extra
 
@@ -555,6 +585,7 @@ func _ready():
 		player.stream = stream
 		add_child(player)
 		sounds.append(player)
+	boss_art.setup(self)
 	music.attach(self)
 
 func sound(i):
@@ -585,6 +616,7 @@ func unlocked_heroes():
 	return n
 
 func start():
+	events.reset()
 	if not hero_unlocked(hero): return
 	mode = "run"
 	workshop.begin_run()
@@ -593,6 +625,7 @@ func start():
 	beams.clear()
 	shots.clear()
 	bursts.clear()
+	boss_art.debris.clear()
 	attack_kick = 0.0
 	hurt_anim = 0.0
 	moving = false
@@ -699,6 +732,8 @@ func start():
 	pending_weapon_announce=true
 	held_id=hero
 	perks.clear()
+	reserve_by_item.clear()
+	recovery_by_item.clear()
 	upgrades=0
 	offers.clear()
 	ice_cd=0.0
@@ -795,6 +830,7 @@ func begin_wave():
 	wave_kills=kills
 	intro=0
 	fields.clear()
+	events.totem=null
 	if wave==accident_planned_wave and accident_stage==0 and wave not in BOSS_WAVES:
 		accident_planned_wave=-1
 		spirits_down=0
@@ -821,6 +857,9 @@ func begin_wave():
 		mobs.back().p=Vector2(WORLD_W,WORLD_H)*0.5
 		mobs.back().aim=mobs.back().p
 		intro=INTRO_SECONDS
+		left=0
+		squad.deploy(self,mobs.back())
+	else: events.wave_start(self)
 	notify("ВОЛНА %02d   /   %d"%[wave,MAX_WAVES] + ("    •    "+BOSS_NAMES[wave] if wave in BOSS_WAVES else ""),GOLD)
 	sync_music()
 
@@ -938,6 +977,7 @@ func finish(win):
 	beams.clear()
 	shots.clear()
 	bursts.clear()
+	boss_art.debris.clear()
 	attack_kick = 0.0
 	hurt_anim = 0.0
 	moving = false
@@ -985,6 +1025,7 @@ func leave_to_menu():
 	beams.clear()
 	shots.clear()
 	bursts.clear()
+	boss_art.debris.clear()
 	attack_kick = 0.0
 	hurt_anim = 0.0
 	moving = false
@@ -1021,7 +1062,10 @@ func _input(e):
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		var k = e.physical_keycode
-		if k==KEY_M: mute = not mute
+		if k==KEY_M:
+			mute = not mute
+			if mute:
+				for player in boss_art.voices.values(): player.stop()
 		if intro>0 and mode in ["run","pause"] and k not in [KEY_ESCAPE,KEY_P,KEY_Q]: return
 		if k==KEY_H:
 			if mode in ["run","pause","won","dead"] and not inventory_open and level_choices.is_empty() and pending_weapon<0:
@@ -1061,7 +1105,10 @@ func _input(e):
 			elif k in [KEY_ESCAPE,KEY_P]: inventory_open = false
 		elif k in [KEY_ESCAPE,KEY_P]:
 			mode="pause" if mode=="run" else "run"
+		elif mode=="run" and k==KEY_ENTER and wave==MAX_WAVES and mobs.is_empty() and boss_chests.is_empty() and events.battery_waiting():
+			finish(true)
 		elif mode=="run" and k==KEY_E:
+			if events.interact(self): return
 			var chest=nearby_boss_chest()
 			if accident_stage==3 and not accident_chest.is_empty() and pos.distance_to(accident_chest.p)<62.0:
 				open_accident_chest(accident_chest)
@@ -1122,14 +1169,10 @@ func nearby_boss_chest():
 		if pos.distance_to(chest["p"])<54: return chest
 	return null
 
-func roll_boss_reward(boss_wave,roll):
-	var table=BOSS_REWARD_TABLES[boss_wave]
-	return table[0 if roll<BOSS_REWARD_WEIGHTS[0] else (1 if roll<1.0-BOSS_REWARD_WEIGHTS[2] else 2)]
-
-func roll_boss_rewards(boss_wave,rare_roll,epic_roll):
-	# Обычная категория (60%) пока отложена. Редкая и эпическая проверяются независимо.
+func roll_boss_rewards(boss_wave,rare_roll,epic_roll,common_roll=1.0):
 	var table=BOSS_REWARD_TABLES[boss_wave]
 	var rewards=[]
+	if common_roll<BOSS_REWARD_ROLLS.common: rewards.append(table[0])
 	if rare_roll<BOSS_REWARD_ROLLS.rare: rewards.append(table[1])
 	if epic_roll<BOSS_REWARD_ROLLS.epic: rewards.append(table[2])
 	return rewards
@@ -1142,7 +1185,10 @@ func unlock_core():
 		if profile.save(save_path)!=OK: push_error("Не удалось сохранить Ядро склада")
 	return true
 
-func grant_boss_reward(id):
+func grant_boss_reward(id,location=pos):
+	if id in ["medbox","battery"]:
+		events.drop(self,id,location)
+		return
 	if not BOSS_REWARD_INFO.has(id):
 		notify("В сундуке нет особой награды",GREY)
 		return
@@ -1170,11 +1216,11 @@ func grant_boss_reward(id):
 func open_boss_chest(chest):
 	if not boss_chests.has(chest): return
 	boss_chests.erase(chest)
-	var rewards=roll_boss_rewards(chest["wave"],randf(),randf())
+	var rewards=roll_boss_rewards(chest["wave"],randf(),randf(),randf())
 	for id in rewards:
-		grant_boss_reward(id)
+		grant_boss_reward(id,chest.p)
 	if rewards.is_empty():
-		notify("Сундук пуст • обычная награда ещё не добавлена",GREY)
+		notify("Сундук пуст",GREY)
 
 func weapon_color(id):
 	return RARITY_EPIC if id==3 else (BLUE if id==4 else RARITY_COMMON)
@@ -1232,11 +1278,11 @@ func resolve_weapon(slot,announce=null):
 	sound(4)
 	if pending_choices>0: open_level_choice()
 
-func buy():
+func buy(free_at=null):
 	if pending_weapon>=0 or not level_choices.is_empty(): return
-	var p = nearby()
-	if p==null: return
-	var cost=price()
+	var p=nearby() if free_at==null else free_at
+	if p==null or (free_at!=null and not events.free.has(p)): return
+	var cost=price() if free_at==null else 0
 	if coins<cost:
 		notify("Не хватает монет",RED)
 		return
@@ -1246,16 +1292,19 @@ func buy():
 	if pool.is_empty() and id<0:
 		notify("Улучшения исчерпаны • монеты сохранены",GREY)
 		return
-	boxes.erase(p)
-	coins-=cost
-	opened+=1
-	workshop.box_reward(self)
+	if free_at==null:
+		boxes.erase(p)
+		coins-=cost
+		opened+=1
+		workshop.box_reward(self)
+	else:
+		events.free.erase(p)
 	if id>=0:
 		offer_weapon(id)
 		return
 	var roll=randf()
 	var item=pool.pick_random()
-	var rank=3 if roll<0.08 else (2 if roll<0.36 else 1)
+	var rank=crate_rarity(roll)
 	if is_combat_item(item) and gear[item]==0:
 		offer_crate(item,rank)
 	else:
@@ -1265,20 +1314,23 @@ func offer_crate(item,rank):
 	crate_rank=rank
 	level_choices=[item]
 	choice_cursor=0
-	offers=[roll_bonus(item,true,rank)]
+	offers=[roll_offer(item,rank)]
 	sound(3)
 
 func give_item(item,rank,crate=false,preview=null):
 	var before=gear[item]
-	var actual=add_item_rank(item,rank)
+	var keys=preview if preview!=null else roll_offer(item,rank)
+	var actual=add_item_rank(item,1)
 	if actual==0: return
 	rarities[item]=maxi(rarities[item],rank)
-	var keys=preview if preview!=null else (roll_bonus(item,true) if crate else [])
 	apply_bonuses(keys)
+	for entry in keys:
+		if entry is Dictionary and entry.key=="reserve": reserve_by_item[item]=reserve_by_item.get(item,0)+entry.value
+		if entry is Dictionary and entry.key=="recovery" and item!=5: recovery_by_item[item]=recovery_by_item.get(item,0)+entry.value
 	enqueue_loot({
-		"type":"item","id":item,"name":LOOT[item],"color":item_color(item),"keys":keys,
+		"type":"item","id":item,"name":LOOT[item],"color":[WHITE,WHITE,BLUE,RARITY_EPIC][rank],"keys":keys,
 		"special":keys_have_special(keys),
-		"rarity":["","ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"][rarities[item]],
+		"rarity":["","ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"][rank],
 		"badge":("Ур. %d"%gear[item]) if before==0 else ("Ур. %d → %d"%[before,gear[item]]),
 		"bonus":loot_item_bonus(item,actual),
 	})
@@ -1321,7 +1373,7 @@ func choice_action(action):
 		rerolls-=1
 		level_choices=fresh
 		offers.clear()
-		for id in level_choices: offers.append([] if id>=CHOICE_WEAPON else roll_bonus(id))
+		for id in level_choices: offers.append([] if id>=CHOICE_WEAPON else roll_offer(id))
 		choice_cursor=0
 	elif action==2:
 		level_choices.clear()
@@ -1347,7 +1399,7 @@ func exclude_choice(i):
 	else:
 		var id=replacements.pick_random()
 		level_choices[i]=id
-		offers[i]=[] if id>=CHOICE_WEAPON else roll_bonus(id)
+		offers[i]=[] if id>=CHOICE_WEAPON else roll_offer(id)
 		choice_cursor=i
 
 func choice_key(k):
@@ -1401,7 +1453,7 @@ func open_level_choice():
 		pending_choices=0
 		return
 	offers.clear()
-	for item in level_choices: offers.append([] if item>=CHOICE_WEAPON else roll_bonus(item))
+	for item in level_choices: offers.append([] if item>=CHOICE_WEAPON else roll_offer(item))
 	choice_cursor=0
 	sound(3)
 
@@ -1449,7 +1501,7 @@ func spawn(kind):
 	if randf()<0.5: p = Vector2([24,WORLD_W-24].pick_random(),randf_range(75,WORLD_H-70))
 	if p.distance_to(pos)<240: p=Vector2(WORLD_W,WORLD_H)-p
 	var life = [19,13,56,410,BRUTE_BASE_HP][kind]*wave_health_scale(wave)
-	if kind==3: life*={5:1.55,10:1.65,15:1.60,20:1.55}.get(wave,1.5)*BOSS_HEALTH_BUFF.get(wave,1.0)
+	if kind==3: life*=1.14*{5:1.55,10:1.65,15:1.60,20:1.55}.get(wave,1.5)*BOSS_HEALTH_BUFF.get(wave,1.0)
 	var delay = SHOOT_FIRST if kind==2 else (BRUTE_FIRST if kind==4 else (2.25 if kind==3 else 2.5))
 	var armored=kind in [0,1,2] and wave>=ARMOR_FROM_WAVE and int(p.x*0.37+p.y*0.71+wave*17.0)%4==0
 	var m={"p":p,"kind":kind,"life":life,"max":life,"flash":0.0,"cd":delay,"aim":p,"stride":0.0,"lift":0.0,"phase":1,"pattern":0,"attack":"","dash":false,"batk":"","bdir":Vector2.RIGHT,"side":1.0 if int(p.x*0.13+p.y*0.07)%2==0 else -1.0,"ai_phase":fmod(p.x*0.017+p.y*0.011,TAU),"lunge":0.0,"ai_cd":DIVE_FIRST+fmod(abs(p.x*0.013+p.y*0.007),0.7),"armored":armored,"armor":ARMOR_REDUCTION if armored else 0.0,"frame_vel":Vector2.ZERO}
@@ -1457,8 +1509,14 @@ func spawn(kind):
 	mobs.append(m)
 	if kind==3: sync_music()
 
+func boss_radius(m):
+	if wave==5 and m.get("shed",false): return 34.0
+	return {5:42.0,10:44.0,15:38.0,20:49.0 if m.get("phase",1)==2 else 44.0}.get(wave,26.0)
+
 func boss_damage(base):
-	return round(base*float(BOSS_DAMAGE_BUFF.get(wave,1.0))*10.0)/10.0
+	var chief=current_boss()
+	var factor=1.12 if chief!=null and chief.get("boost_time",0)>0 else 1.0
+	return round(base*factor*float(BOSS_DAMAGE_BUFF.get(wave,1.0))*10.0)/10.0
 
 func energy_wave(m):
 	var count=18 if m.phase==2 else 12
@@ -1490,14 +1548,35 @@ func attack_zones(m):
 const SWEEP_RADIUS=112
 const SWEEP_DELAY=0.65
 var fields=preload("res://boss_fields.gd").new()
+var routes=preload("res://core_routes.gd").new()
+
+func clear_core_attacks(m):
+	m.erase("route")
+	for b in bullets.duplicate():
+		if b.get("owner")==m: bullets.erase(b)
+	for burst in bursts.duplicate():
+		if burst.has("surge"): bursts.erase(burst)
+	fields.clear()
+
+func core_area_active():
+	if fields.active: return true
+	for burst in bursts:
+		if burst.has("surge"): return true
+	return false
 
 func boss_tick(m,dt,v):
 	if wave==20 and m.phase==1 and m.life<=m.max*0.5:
 		m.phase=2
-		fields.clear()
-		m.transition=1.1
+		boss_art.cue(self,"arrival")
+		m.erase("withdraw")
+		clear_core_attacks(m)
+		var entry=pos.clamp(CORE_SAFE_RECT.position+Vector2.ONE*20,CORE_SAFE_RECT.end-Vector2.ONE*20)
+		m.transition=maxf(1.1,pos.distance_to(entry)/190.0+0.38)
+		m.entry=entry
+		m.transition_length=m.transition
+		m.returning=not CORE_SAFE_RECT.has_point(pos)
 		m.pattern=0
-		m.cd=1.1
+		m.cd=m.transition
 		m.attack=""
 		m.dash=false
 		m.energy_shield=m.max*CORE_SHIELD_RATIO
@@ -1505,11 +1584,24 @@ func boss_tick(m,dt,v):
 		notify("ФАЗА II   •   Энергощит и перегрев арены",RED)
 		sync_music()
 	if m.get("transition",0.0)>0: m.transition=maxf(0,m.transition-dt)
-	if m.phase==2: v*=1.13
+	if wave==20 and m.has("withdraw"):
+		m.p=m.p.move_toward(m.withdraw,dt*320)
+		if m.p==m.withdraw: m.erase("withdraw")
+		return
+	if wave==20 and m.get("returning",false):
+		m.cd=0.95
+		if m.transition>0 and not CORE_SAFE_RECT.has_point(pos): return
+		m.returning=false
+	if wave in [5,10,20] and m.attack=="" and not m.dash and core_area_active():
+		# Время восстановления идёт, но новый прицел ждёт конца опасной зоны.
+		m.cd=maxf(0.95,m.cd-dt)
+		return
+	if m.get("shed",false): v*=1.12
+	if m.phase==2: v*=1.15
 	if m.dash:
 		var origin=m.p
 		m.p=m.p.move_toward(m.aim,dt*(940 if m.phase==2 else 680))
-		if Geometry2D.get_closest_point_to_segment(pos,origin,m.p).distance_to(pos)<34: hurt(boss_damage(32),m,"dash")
+		if Geometry2D.get_closest_point_to_segment(pos,origin,m.p).distance_to(pos)<boss_radius(m): hurt(boss_damage(32),m,"dash")
 		if m.p==m.aim: m.dash=false
 		return
 	if wave==5 and m.attack=="" and m.cd>0.95 and not m.get("swept",false) and pos.distance_to(m.p)<100:
@@ -1518,29 +1610,50 @@ func boss_tick(m,dt,v):
 		m.cd=SWEEP_DELAY
 	m.cd-=dt
 	if m.cd>0.95 and m.attack=="":
-		m.p=m.p.move_toward(pos,dt*min(v,275 if m.phase==2 else 245))
+		var step=dt*min(v,275 if m.phase==2 else 245)
+		if wave==20: step=minf(step,maxf(0,m.p.distance_to(pos)-65))
+		m.p=m.p.move_toward(pos,step)
 		return
 	if m.attack=="":
 		var sequence={5:["slam","cross","press"],10:["dash","fan","lanes","gate"],15:["summon","pulse","mines","ring","tide"],20:["slam","half","cross","spiral","fan","pulse"]}.get(wave,["slam"])
 		if m.phase==2: sequence=["dash","summon","split","spiral","surge","tide"]
 		m.attack=sequence[m.pattern%sequence.size()]
-		if m.attack=="summon" and m.pattern>=6: m.attack="pulse"
+		if wave==20 and m.attack=="summon" and m.pattern>=6: m.attack="pulse"
+		if wave==15 and m.attack=="summon" and m.get("portals",0)>=3: m.attack="spiral"
 		m.aim=pos
 		if m.attack in fields.WINDUP: m.cd=fields.prepare(self,m.attack)
 		if m.attack=="surge": m.aim=m.p
 		if m.attack=="ring": m.aim=pos+pos.direction_to(m.p)*110
+		if wave==15 and m.attack=="mines":
+			m.aim=(pos+player_vel.limit_length(210)*0.46).clamp(Vector2(50,90),Vector2(WORLD_W-50,WORLD_H-85))
 		if m.attack=="dash":
 			var dir=m.p.direction_to(pos)
 			if dir==Vector2.ZERO: dir=Vector2.RIGHT
 			m.aim=(m.p+dir*min(720,m.p.distance_to(pos)+50)).clamp(Vector2(30,80),Vector2(WORLD_W-30,WORLD_H-75))
+		if wave==20 and not routes.plan(self,m):
+			# В тесном углу освобождаем проход и повторяем ту же атаку.
+			fields.clear()
+			m.erase("route")
+			m.attack=""
+			m.cd=0.95
+			var away=pos.direction_to(m.p)
+			if away==Vector2.ZERO: away=pos.direction_to(CORE_SAFE_RECT.get_center())
+			m.withdraw=(pos+away*168).clamp(Vector2(30,80),Vector2(WORLD_W-30,WORLD_H-75))
+			if m.withdraw.distance_to(m.p)<1:
+				m.withdraw=m.p.move_toward(CORE_SAFE_RECT.get_center(),168)
+			return
 	if m.cd>0:
-		if m.attack not in fields.WINDUP and m.attack not in ["dash","fan","sweep","spiral","lanes","surge"]: m.p=m.p.move_toward(pos,dt*v*0.65)
+		if wave!=20 and m.attack not in fields.WINDUP and m.attack not in ["dash","fan","sweep","spiral","lanes","surge"]: m.p=m.p.move_toward(pos,dt*v*0.65)
 		return
+	boss_art.cue(self,"fire")
+	m.recoil=0.22
 	match m.attack:
 		"press","gate","half","split","tide":
 			fields.release(self)
 		"surge":
-			bursts.append({"p":m.p,"surge":true,"t":1.20,"max":1.20,"struck":false})
+			var ring={"p":m.p,"surge":true,"t":1.20,"max":1.20,"struck":false}
+			if m.has("route"): ring.gap=m.p.angle_to_point(m.route[2])
+			bursts.append(ring)
 		"ring":
 			var d=pos.distance_to(m.aim)
 			if d>=64 and d<=165: hurt(boss_damage(26),m)
@@ -1564,7 +1677,7 @@ func boss_tick(m,dt,v):
 				bullets.append({"owner":m,"p":m.p,"v":dir*260,"life":4.0,"energy":true,"action":m.get("attack","pulse"),"damage":boss_damage(BOSS_ENERGY_DAMAGE)})
 		"dash": m.dash=true
 		"summon":
-			for i in 3: spawn(1 if i<2 else 2)
+			if wave==15: squad.portal(self,m)
 			energy_wave(m)
 		"pulse": energy_wave(m)
 	if m.phase==2 and m.attack=="dash": energy_wave(m)
@@ -1591,7 +1704,9 @@ func roll_heart_drop(kind):
 	return chance>0.0 and randf()<chance
 
 func record_damage(source,amount):
-	if source=="" or amount<=0.0: return
+	if amount<=0.0: return
+	events.damage(amount)
+	if source=="": return
 	damage_stats[source]=float(damage_stats.get(source,0.0))+amount
 
 func damage_ranked():
@@ -1604,8 +1719,17 @@ func damage_ranked():
 func hit(m,damage,source=""):
 	if m.life<=0: return
 	var dealt=0.0
+	if m.has("role") and m.birth>0: return
+	if m.kind==3 and m.get("guard_time",0)>0: damage*=0.75
+	if m.has("role"):
+		if m.block>0: damage*=0.32
+		if m.role not in ["portal","wisp"]:
+			# Поглощение залпа. Лимит только на первые 6,5 секунды после появления.
+			if m.age<6.5:
+				var allowed=m.max*(0.18+0.125*m.age)-(m.max-m.life)
+				damage=minf(damage,maxf(0,allowed))
 	damage*=1.0-clampf(float(m.get("armor",0.0)),0.0,0.8)
-	if m.kind==3 and wave==20 and m.phase==2:
+	if m.kind==3 and m.get("energy_shield",0)>0:
 		var barrier=float(m.get("energy_shield",0.0))
 		if barrier>0.0:
 			var barrier_hit=minf(barrier,damage)
@@ -1614,8 +1738,14 @@ func hit(m,damage,source=""):
 			m.flash=0.09
 			if m.energy_shield<=0.0001:
 				m.energy_shield=0.0
-				notify("ЭНЕРГОЩИТ РАЗРУШЕН",CYAN)
-				bursts.append({"p":m.p,"r":58,"t":0.34,"max":0.34,"core_shield_pop":true})
+				if wave==5:
+					boss_art.scatter(self,m,true)
+					m.shed=true
+					notify("БРОНЯ РАЗРУШЕНА",GOLD)
+				else:
+					boss_art.cue(self,"break")
+					notify("БРОНЕЩИТ РАЗРУШЕН" if wave==10 else "ЭНЕРГОЩИТ РАЗРУШЕН",CYAN)
+				if wave!=5: bursts.append({"p":m.p,"r":72,"t":0.34,"max":0.34,"core_shield_pop":true})
 			# Пока барьер был активен, здоровье не меняется даже разрушительным ударом.
 			record_damage(source,dealt)
 			return
@@ -1627,13 +1757,16 @@ func hit(m,damage,source=""):
 	record_damage(source,dealt)
 	m.flash=0.09
 	if m.life<=0:
+		if m.kind==3 or m.has("role"): boss_art.scatter(self,m)
 		mobs.erase(m)
+		events.defeated(self,m)
 		kills+=1
 		if hp>0 and kills%10==0: hp=minf(cap,hp+2*bonus("burst"))
 		if kills%20==0 and bonus("recharge"): shield=min(shield_max(),shield+2*bonus("recharge"))
 		workshop.killed(self,m)
 		if m.kind==3:
-			fields.clear()
+			if wave==20: clear_core_attacks(m)
+			else: fields.clear()
 			sync_music()
 		if m.kind==3 and wave==10: unlock_mercenary()
 		var center=m.p.clamp(Vector2(36,85),Vector2(WORLD_W-36,WORLD_H-86))
@@ -1641,6 +1774,9 @@ func hit(m,damage,source=""):
 			boss_chests.append({"p":center,"wave":wave,"pulse":0.0})
 		var coin_value=[1,1,2,8,4,3][m.kind]
 		var reward=enemy_xp(m.kind,wave)
+		if m.has("role") and m.role!="portal":
+			coin_value+=wave
+			reward*=wave*0.68
 		if m.get("elite",false):
 			coin_value*=2
 			reward*=2.3 if hero==2 else 2.0
@@ -1671,6 +1807,7 @@ const ATTACK_NAMES={
 }
 
 func damage_source(attacker,action):
+	if attacker is Dictionary and attacker.has("role"): return squad.NAMES[attacker.role]+" · атака стража"
 	var enemy="Враг"
 	if attacker!=null:
 		if attacker.kind==5:
@@ -1704,7 +1841,7 @@ func nearest(p,limit,skip):
 	if accident_dark(): limit=minf(limit,lerpf(ACCIDENT_VISION,920,spirit_range))
 	var best = null
 	for m in mobs:
-		if skip.has(m): continue
+		if skip.has(m) or m.get("birth",0)>0: continue
 		var d = p.distance_to(m.p)
 		if d<limit:
 			limit=d
@@ -1849,7 +1986,7 @@ func fire_bullet(m):
 
 const BASE_PACE=1.032
 func attack_pace():
-	return BASE_PACE+(0.11+0.02*bonus("amplify"))*gear[3]+0.08*bonus("haste")
+	return (BASE_PACE+(0.11+0.02*bonus("amplify"))*gear[3]+0.08*bonus("haste"))*(1.05 if "module" in boss_trophies else 1.0)
 
 func weapon_damage(id,rank,boss=false):
 	return base_damage(id,rank)*0.93*workshop.damage(id,boss)
@@ -1864,7 +2001,7 @@ func base_damage(id,rank):
 		0: return 14.0+12*(rank-1)
 		1: return 14.2+15*(rank-1)
 		2: return RIFLE_BASE_DAMAGE+6*(rank-1)
-		3: return (19.0+10*rank+gear[7]*RAIL_LASER_BONUS+10*bonus("laser"))*(1+0.04*bonus("conduct"))
+		3: return (19.0+10*rank+gear[7]*RAIL_LASER_BONUS+10*bonus("laser"))
 	return 21.3+12*(rank-1)
 
 func rail_speed():
@@ -1893,7 +2030,7 @@ func fire_shotgun(pace):
 	var primary = nearest(pos,reach,[])
 	if primary==null and wave in BOSS_WAVES:
 		var boss=current_boss()
-		if boss!=null and pos.distance_to(boss.p)<reach+SHOT_HIT_RADIUS[3]: primary=boss
+		if boss!=null and pos.distance_to(boss.p)<reach+boss_radius(boss): primary=boss
 	if primary==null: return false
 	face=pos.direction_to(primary.p)
 	if face==Vector2.ZERO: face=Vector2.RIGHT
@@ -1901,7 +2038,7 @@ func fire_shotgun(pace):
 	for m in mobs:
 		var rel=m.p-pos
 		var dist=rel.length()
-		if dist>reach+(SHOT_HIT_RADIUS[3] if m.kind==3 else 0): continue
+		if dist>reach+(boss_radius(m) if m.kind==3 else 0): continue
 		if dist>1.0 and abs(face.angle_to(rel))>SHOTGUN_ARC: continue
 		hits.append([dist,m])
 	hits.sort_custom(func(a,b): return a[0]<b[0])
@@ -1967,7 +2104,10 @@ func shot_victim(shot,dt=0.0):
 	var closest=null
 	var best=INF
 	for m in mobs:
+		if m.get("birth",0)>0: continue
 		var r=24.0 if m.kind==5 else SHOT_HIT_RADIUS[m.kind]
+		if m.kind==3: r=boss_radius(m)
+		if m.has("role"): r=squad.radius(m)
 		var point=Geometry2D.get_closest_point_to_segment(m.p,start,shot.p) if start!=shot.p else shot.p
 		if point.distance_squared_to(m.p)<r*r and start.distance_squared_to(point)<best:
 			best=start.distance_squared_to(point)
@@ -1975,13 +2115,13 @@ func shot_victim(shot,dt=0.0):
 	return closest
 
 func coil_targets(extra=0):
-	return mini(10,2+gear[2]+extra+bonus("links"))
+	return mini(10,2+gear[2]+extra+roundi(bonus("links")))
 
 func saw_radius():
-	return mini(100,60+5*bonus("orbit"))
+	return mini(100,60+roundi(5*bonus("orbit")))
 
 func saw_count():
-	return mini(MAX_SAWS,1+bonus("blade"))
+	return mini(MAX_SAWS,1+roundi(bonus("blade")))
 
 func saw_rotation():
 	return (attack_pace()-BASE_PACE+1.0)*(1+0.15*bonus("spin"))*(1.22 if synergy_active("whirl") else 1.0)
@@ -1990,7 +2130,10 @@ func saw_damage():
 	return 8+gear[4]*6.2+8*bonus("teeth")
 
 func saw_period():
-	return 0.42/(saw_rotation()*saw_count())
+	# При нескольких пилах их траектории перекрываются.
+	var rate=saw_rotation()*saw_count()
+	var excess=maxf(0,rate-2.0)
+	return 0.42/(minf(rate,2.0)+1.5*excess/(1.5+excess))
 
 func combat(dt):
 	kit.tick(self,dt)
@@ -2084,7 +2227,9 @@ func monster_tint(m):
 
 func pickup_radius(skip_ranks=0):
 	var rank=gear[0]-skip_ranks
-	return (78+min(rank,1)*MAGNET_STEP+max(0,rank-1)*30+MAGNET_PULL*bonus("pull"))*PICKUP_RADIUS_MULT*(1.1 if hero==0 else 1.0)
+	var reach=78+min(rank,1)*MAGNET_STEP+max(0,rank-1)*30
+	var excess=maxf(0,reach-230)
+	return (minf(reach,230)+190*excess/(190+excess)+MAGNET_PULL*bonus("pull"))*PICKUP_RADIUS_MULT*(1.1 if hero==0 else 1.0)
 
 # Разворот начинается до входа в дальность стрельбы. На сам выстрел влияет только combat.
 const AIM_RANGES=[PISTOL_RANGE,SHOTGUN_RANGE,RIFLE_RANGE,RAIL_RANGE,PLASMA_RANGE]
@@ -2455,7 +2600,7 @@ func open_accident_chest(chest):
 	var used=[]
 	for j in (3 if wave>=15 else 2):
 		var rank=(3 if randf()<accident_epic_chance() else 2) if j==0 else (2 if randf()<wave*0.026 else 1)
-		var pool=item_pool().filter(func(i): return gear[i]+rank<=MAX_LEVEL)
+		var pool=item_pool()
 		var fresh=pool.filter(func(i): return not used.has(i))
 		if not fresh.is_empty(): pool=fresh
 		if not pool.is_empty():
@@ -2481,7 +2626,7 @@ func move_hero(dt,direction):
 	gait=move_toward(gait,float(moving),dt*7)
 	walk_phase+=dt*10*gait
 	var light=1.05 if weapons.has(hero) and workshop.installed(hero,1) else 1.0
-	light*=1+0.03*bonus("momentum")
+	if "booster" in boss_trophies: light*=1.05
 	if kit.boots>0: light*=1.15
 	pos=(pos+direction*dt*light*(1+0.15*bonus("sprint") if safe>0 else 1.0)*(190.0+gear[6]*10.0+9*bonus("stride"))).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
 	for trace in boot_trail.duplicate():
@@ -2496,6 +2641,8 @@ func move_hero(dt,direction):
 
 func tick(dt,direction):
 	if intro>0: return
+	events.tick(dt)
+	boss_art.tick(dt)
 	safe-=dt
 	if shield_delay>0.0:
 		shield_delay=max(0.0,shield_delay-dt)
@@ -2528,7 +2675,9 @@ func tick(dt,direction):
 		burst.t-=dt
 		if burst.has("surge") and not burst.struck:
 			var radius=surge_radius(burst)
-			if abs(pos.distance_to(burst.p)-radius)<=15:
+			var gap=burst.get("gap",0.0)
+			var inside_gap=burst.has("gap") and absf(angle_difference(gap,burst.p.angle_to_point(pos)))<routes.gap_angle(radius)
+			if not inside_gap and abs(pos.distance_to(burst.p)-radius)<=15:
 				burst.struck=true
 				hurt(boss_damage(20),core_boss(),"surge")
 				if mode!="run": return
@@ -2559,8 +2708,17 @@ func tick(dt,direction):
 		var d=pos.distance_to(m.p)
 		var v=mob_speed(m.kind)
 		if is_slowed(m): v*=(0.68-0.04*bonus("slow"))*(1+0.035*threat())
+		if m.has("role"):
+			squad.tick(self,m,dt)
+			boss_art.advance(self,m,dt,before_mob_move)
+			m.frame_vel=(m.p-before_mob_move)/maxf(0.0001,dt)
+			if mode!="run": return
+			continue
 		if m.kind==3:
+			m.guard_time=maxf(0,m.get("guard_time",0)-dt)
+			m.boost_time=maxf(0,m.get("boost_time",0)-dt)
 			boss_tick(m,dt,v)
+			boss_art.advance(self,m,dt,before_mob_move)
 			if mode!="run": return
 		elif m.kind==4:
 			brute_tick(m,dt,v)
@@ -2576,7 +2734,8 @@ func tick(dt,direction):
 		else:
 			mob_move(m,dt,v)
 		m["frame_vel"]=(m.p-before_mob_move)/maxf(dt,0.0001)
-		if pos.distance_to(m.p)<[19,17,25,34,32,22][m.kind]:
+		if m.kind==3 and wave==20 and m.get("transition",0)>0: continue
+		if pos.distance_to(m.p)<(boss_radius(m) if m.kind==3 else [19,17,25,34,32,22][m.kind]):
 			hurt(mob_contact_damage(m.kind)*(0.9 if hero==1 else 1.0),m,"dive" if m.kind==1 and m.get("lunge",0)>0 else "contact")
 			if mode!="run": return
 	update_core_hazard(dt)
@@ -2600,6 +2759,10 @@ func tick(dt,direction):
 		if b.has("turn"): b.v=b.v.rotated(b.turn*dt)
 		b.p+=b.v*dt
 		b.life-=dt
+		if wave==20 and (routes.intercept(b) or squad.in_corridor(self,b.p,b.get("owner"))):
+			bullets.erase(b)
+			effects.append([b.p,b.p-b.v*0.04,CYAN,0.12])
+			continue
 		if b.life<=0 or b.p.x<0 or b.p.x>WORLD_W or b.p.y<0 or b.p.y>WORLD_H:
 			bullets.erase(b)
 		elif pos.distance_to(b.p)<14:
@@ -2634,9 +2797,9 @@ func tick(dt,direction):
 				drops.erase(drop)
 				sound(1)
 				if drop[1]>0:
-					resources+=drop[1]*bonus("extra")
-					coins+=drop[1]+int(resources/10.0)
-					resources%=10
+					resources+=drop[1]*roundi(10*bonus("extra"))
+					coins+=drop[1]+int(resources/100.0)
+					resources%=100
 					var heal=(PICKUP_HEAL*gear[5]+PICKUP_HEAL_BONUS*bonus("heal"))*(1-0.065*threat())
 					if hp>=cap*0.85: heal*=0.5
 					var regen_boost=synergy_active("regen") and shield>=shield_max()-0.01
@@ -2660,7 +2823,9 @@ func tick(dt,direction):
 	if left==0 and mobs.is_empty() and accident_stage==0:
 		if not boss_chests.is_empty():
 			rest=5
-		elif wave==MAX_WAVES: finish(true)
+		elif wave==MAX_WAVES:
+			if not events.battery_waiting(): finish(true)
+			else: rest=0
 		elif rest<=0: rest=5
 		else:
 			rest-=dt
@@ -2670,7 +2835,7 @@ func tick(dt,direction):
 
 func impact_age():
 	# Акценты партитуры в долях от начала темы.
-	var cue={5:4*60.0/112,10:6*60.0/160,15:5*60.0/120,20:6*60.0/136}
+	var cue={5:4*60.0/104,10:6*60.0/144,15:5*60.0/120,20:6*60.0/132}
 	return INTRO_SECONDS-intro-cue.get(wave,2.25)
 
 func held(a,b):
@@ -2691,6 +2856,7 @@ func _process(delta):
 			update_camera()
 			intro=maxf(0,intro-delta)
 			var age=impact_age()
+			if age>=0 and age<delta: boss_art.cue(self,"arrival")
 			if age>=0 and age<0.28:
 				cam+=Vector2(sin(age*114),cos(age*86))*(1-age/0.28)**2*(7 if wave==10 else 4)/ZOOM
 			if intro==0: safe=maxf(safe,0.65)
@@ -2835,7 +3001,7 @@ func worker(p,s):
 		rect(x+4*u,y+7*u,6*u,5*u,Color("4e6781"))
 		rect(x+2*u,y+16*u,29*u,max(1.2,3*u),Color("94afbb"))
 		if mode!="menu" and "boots" in boss_trophies:
-			# Модель ботинок остаётся на месте; энергия рисуется отдельным плавным следом под ногами.
+			equipment_pixels(boot+Vector2(side,1),1,[".033330.","02344320","03555530","01122110",".065560."],WHITE if kit.boots>0 else CYAN,1)
 			if kit.boots>0:
 				draw_arc(boot+Vector2(0,2),7.0+1.0*sin(t*9+side),0,TAU,14,Color("66dfff",0.55),1.3,true)
 	sprite(torso-Vector2(0,s),rows,pal,s)
@@ -2918,14 +3084,22 @@ func lane_arrows(zone,progress,color):
 			draw_line(point,point+Vector2(12*side,-11),color,3,true)
 
 func boss_warning(m):
+	if wave==20:
+		if m.get("transition",0)>0 and m.has("entry") and not CORE_SAFE_RECT.has_point(pos):
+			draw_dashed_line(pos,m.entry,CYAN,3,7)
+			draw_arc(m.entry,16,0,TAU,32,CYAN,3)
+		routes.draw(self,m)
 	if m.attack in fields.WINDUP: return
-	var charge=clampf(1-m.cd/0.95,0,1)
+	var charge=clampf(1-m.cd/m.get("windup",0.95),0,1)
 	if m.attack=="surge":
-		draw_arc(m.p,175,0,TAU,96,Color("ff3b94",0.16),270)
-		for radius in [40,310]:
-			draw_arc(m.p,radius,0,TAU,96,Color("ff638d"),2)
-		draw_arc(m.p,40+270*(1-m.cd/0.95),0,TAU,96,GOLD,3)
-		radial_marks(m.p,40+270*charge,24,0,GOLD,-14)
+		var axis=m.p.angle_to_point(m.route[2]) if m.has("route") else 0
+		for i in 18:
+			var r=47.5+15*i
+			var a=routes.gap_angle(r)
+			draw_arc(m.p,r,axis+a,axis+TAU-a,96,Color("ff3b94",0.16),15)
+		for r in [40,310,40+270*charge]:
+			var a=routes.gap_angle(r)
+			draw_arc(m.p,r,axis+a,axis+TAU-a,96,GOLD if r!=310 else RED,3)
 		label(m.p.x,m.p.y-66,"ВОЛНА ЯДРА",15,WHITE,0.5)
 		return
 	if m.attack=="ring":
@@ -2962,17 +3136,20 @@ func boss_warning(m):
 				draw_line(Vector2(zone.position.x if side<0 else zone.end.x,zone.position.y),Vector2(zone.position.x if side<0 else zone.end.x,zone.end.y),Color("ff335d"),6.0)
 		var label_x=clampf(m.aim.x,cam.x+178.0,cam.x+VIEW_W-178.0)
 		var label_y=maxf(cam.y+112.0,m.aim.y-120.0)
-		rect(label_x-164,label_y-32,328,74,Color(DARK,0.94))
-		draw_rect(Rect2(label_x-164,label_y-32,328,74),Color("ffd166",0.92),false,2)
+		rect(label_x-164,label_y-32,328,57,Color(DARK,0.94))
+		draw_rect(Rect2(label_x-164,label_y-32,328,57),Color("ffd166",0.92),false,2)
 		label(label_x,label_y-10,"ТРИ ЛУЧА  •  ЗАЛП ЧЕРЕЗ %.1f с"%m.cd,16,Color("ffe9a3"),0.5)
 		rect(label_x-112,label_y+1,224,8,Color("431a2c"))
 		rect(label_x-112,label_y+1,224*charge,8,Color("ff526e"))
 		draw_rect(Rect2(label_x-112,label_y+1,224,8),Color(WHITE,0.65),false,1)
-		label(label_x,label_y+30,"Выйди из красных полос — между ними проход",11,Color("ffd6df"),0.5)
+
 		return
 	if m.attack=="dash" or m.dash:
-		draw_line(m.p,m.aim,Color(RED,0.22),68)
-		var normal=m.p.direction_to(m.aim).orthogonal()*34
+		var radius=boss_radius(m)
+		draw_line(m.p,m.aim,Color(RED,0.22),radius*2)
+		draw_circle(m.aim,radius,Color(RED,0.22))
+		draw_arc(m.aim,radius,0,TAU,32,RED,2)
+		var normal=m.p.direction_to(m.aim).orthogonal()*radius
 		for side in [-1,1]: draw_line(m.p+normal*side,m.aim+normal*side,RED,2)
 		draw_line(m.p,m.aim,GOLD,3)
 	elif m.attack=="fan":
@@ -2993,7 +3170,7 @@ func boss_warning(m):
 		draw_circle(m.p,SWEEP_RADIUS,Color(RED,0.22))
 		draw_arc(m.p,SWEEP_RADIUS,0,TAU,64,RED,3)
 		draw_arc(m.p,SWEEP_RADIUS*(1-m.cd/SWEEP_DELAY),0,TAU,64,GOLD,3)
-		label(m.p.x,m.p.y-50,"РАЗМАХ",15,GOLD,0.5)
+		label(m.p.x,m.p.y-61,"РАЗМАХ",15,GOLD,0.5)
 	elif m.attack=="slam":
 		radial_marks(m.aim,70,8,PI/8,GOLD,8+14*(1-charge))
 		draw_circle(m.aim,70,Color(RED,0.23))
@@ -3001,145 +3178,16 @@ func boss_warning(m):
 		draw_arc(m.aim,max(1,70*m.cd),0,TAU,48,RED,3)
 	elif m.attack!="":
 		draw_arc(m.p,40+40*m.cd,0,TAU,48,RARITY_EPIC,4)
-		label(m.p.x,m.p.y-39,"ПРИЗЫВ" if m.attack=="summon" else "ИМПУЛЬС",14,WHITE,0.5)
-
-# Корпуса, оружие и подвижные детали боссов рисуются отдельными слоями.
-const WARDEN=[
-	".....00000.....",
-	"....0222220....",
-	"....0111110....",
-	"...003333300...",
-	"....0544450....",
-	".0000303030000.",
-	"022110333011220",
-	"011121000121110",
-	"033011545110330",
-	"031031141130130",
-	"010033111330010",
-	"000000444000000",
-	"...031000130...",
-	"...0330.0330...",
-	"..03330.03330..",
-	"..00000.00000.."]
-const RAM=[
-	".......00000.......",
-	"0....002222200....0",
-	"05..03111111130..50",
-	"0540033211123300450",
-	".05403033333030450.",
-	".05440100000104450.",
-	"..054305444503450..",
-	"..003313000313300..",
-	".02211113331111220.",
-	"0311022130312201130",
-	"0330301111111030330",
-	"010.00403030400.010",
-	"000..055000550..000",
-	"......00...00......"]
-const SUMMONER=[
-	"......0......",
-	".....020.....",
-	"....02120....",
-	"...0211120...",
-	"..021333120..",
-	"..010000010..",
-	".01005450010.",
-	".01300000310.",
-	"0111300031110",
-	"0032154512300",
-	"..031141130..",
-	"..013141310..",
-	".01331413310.",
-	".01301110310.",
-	"010.01310.010",
-	"00..01310..00",
-	"....01.10....",
-	"....0...0...."]
-const CORE=[
-	"....00000....",
-	"..003222300..",
-	".03110001130.",
-	".03102220130.",
-	"0310211120130",
-	"0202155512020",
-	"0202154512020",
-	"0202155512020",
-	"0310211120130",
-	".03102220130.",
-	".03110001130.",
-	"..003222300..",
-	"....00000...."]
+		label(m.p.x,m.p.y-62,"ПРИЗЫВ" if m.attack=="summon" else "ИМПУЛЬС",14,WHITE,0.5)
 
 func boss_sprite(m,portrait=false):
-	var p=m.p.round()
-	var t=clock if portrait else anim_time
-	var tint={5:RED,10:GOLD,15:RARITY_EPIC,20:RED if m.phase==2 else CYAN}[wave]
-	if not portrait and is_chilled(m): tint=tint.lerp(ICE_TINT,0.42)
-	if m.flash>0: tint=WHITE
-	var pal=[DARK,tint,tint.lightened(0.44),Color("48536b"),Color("ff9735"),WHITE]
-	var charge=clamp(1.0-m.cd/0.95,0.0,1.0) if m.attack!="" else 0.0
-	match wave:
-		5:
-			# Бронированный надзиратель заносит кувалду перед ударом.
-			var body=p+Vector2(0,2*sin(t*5))
-			var hammer=body+Vector2(31,-5-22*smoothstep(0.0,0.8,charge))
-			sprite(hammer+Vector2(0,14),["030","030","030","030","030","030","030","030","030"],pal,3)
-			sprite(body,WARDEN,pal,4)
-			sprite(hammer,["000000000","032222230","031131130","034343430","033333330","000000000"],pal,4)
-		10:
-			# Таран пригибается перед рывком. Из сопел вырывается пламя.
-			var body=p+Vector2(0,5*charge+sin(t*12))
-			var axis=p.direction_to(m.aim) if m.dash or m.attack=="dash" else p.direction_to(pos)
-			if portrait: axis=Vector2.RIGHT
-			for side in [-1,1]:
-				var jet=body+axis.orthogonal()*17*side
-				var end=jet-axis*((65 if m.dash else 25)+12*charge+3*sin(t*22))
-				draw_line(jet,end,RED,10)
-				draw_line(jet,end+axis*5,GOLD,5)
-			sprite(body,RAM,pal,4)
-		15:
-			# Парящий капюшон и два независимых кристалла.
-			var body=p+Vector2(0,4*sin(t*3))
-			draw_arc(body+Vector2(0,-12),23,0,TAU,32,tint,2)
-			sprite(body,SUMMONER,pal,4)
-			for side in [-1,1]:
-				var orb=body+Vector2(side*(31+charge*6),sin(t*4+side)*6-12*charge)
-				glow(orb,20+charge*10,tint)
-				sprite(orb,["..2..",".212.","21512","21112",".212.","..1.."],pal,3)
-		20:
-			# На второй фазе раскрывается броня реактора.
-			var overload=m.phase==2
-			if overload:
-				var opening=1.0-m.get("transition",0.0)/1.1
-				var hot=Color("ff3686").lerp(Color("ff8934"),0.35+0.3*sin(t*8))
-				if m.flash>0: hot=WHITE
-				glow(p,86+9*sin(t*7),hot)
-				var rim=24+opening*16+sin(t*6)*2
-				if opening<1:
-					draw_arc(p,30+opening*88,0,TAU,64,Color(hot,1-opening),6)
-				for k in 6:
-					var arc=t*1.6+k*TAU/6
-					var anchor=p+Vector2.RIGHT.rotated(arc)*rim
-					draw_line(p,anchor,Color(hot,0.6),2)
-					draw_arc(p,rim,arc-0.31,arc+0.31,12,DARK,10)
-					draw_arc(p,rim,arc-0.26,arc+0.26,12,hot,5)
-					sprite(anchor,["..0..",".030.","03230","02120",".040.","..0.."],[DARK,hot,WHITE,Color("77345d"),GOLD],3)
-				var blazing=[DARK,hot,Color("ffb762"),Color("582744"),GOLD,WHITE]
-				sprite(p,["...00...00...",".00320002300.","0331122211330","0311000001130",".01024442010.",".01245554210.","0012455542100",".01245554210.",".01024442010.","0311000001130","0331122211330",".00320002300.","...00...00..."],blazing,4)
-				draw_circle(p,4+charge*4,WHITE)
-				return
-			var radius=31
-			glow(p,54,tint)
-			for i in 4:
-				var a=t*(1.55 if overload else 0.62)+i*PI/2
-				draw_arc(p,radius,a-0.56,a+0.56,14,DARK,10)
-				draw_arc(p,radius,a-0.54,a+0.54,14,tint,4)
-				var node=p+Vector2.RIGHT.rotated(a)*radius
-				sprite(node,[".000.","03130","01510","03130",".000."],pal,3)
-			sprite(p,CORE,pal,4)
-			draw_circle(p,4+2*sin(t*7),WHITE)
+	boss_art.draw(self,m,portrait)
 
 func monster(m):
+	if m.has("role"):
+		if intro<=0: squad.draw(self,m)
+		return
+	if m.get("trial",false): draw_arc(m.p,21,0,TAU,24,RARITY_EPIC,2)
 	var k=m.kind
 	if k==3 and intro>0:
 		if intro<=ARRIVAL: ui.arrival(self,m)
@@ -3159,6 +3207,7 @@ func monster(m):
 	if k==3:
 		boss_warning(m)
 		boss_sprite(m)
+		squad.aura(self,m)
 		return
 
 	if k==4 and m["batk"]=="far":
@@ -3409,7 +3458,7 @@ func draw_core_shield(m):
 	if layer<=0.0: return
 	var max_layer=maxf(float(m.get("energy_shield_max",layer)),1.0)
 	var ratio=clampf(layer/max_layer,0.0,1.0)
-	var radius=62.0+sin(anim_time*6.5)*1.6
+	var radius=73.0+sin(anim_time*6.5)*1.6
 	var hit=clampf(m.flash/0.09,0.0,1.0)
 	var tint=Color("76f2ff").lerp(WHITE,hit*0.8)
 	draw_circle(m.p,radius,Color(tint,0.055+0.05*hit))
@@ -3426,6 +3475,7 @@ func draw_core_shield(m):
 
 func arena_world():
 	kit.draw(self)
+	events.draw(self)
 	if core_phase2_active(): draw_core_hazard_zone()
 	fields.draw(self)
 	for b in boxes:
@@ -3485,6 +3535,7 @@ func arena_world():
 			draw_arc(vest_origin,lerpf(18,VEST_PUSH_RADIUS,progress),0,TAU,80,Color(GOLD,1-progress),4)
 			draw_arc(vest_origin,lerpf(12,VEST_PUSH_RADIUS-8,progress),0,TAU,80,Color(WHITE,0.65*(1-progress)),2)
 	for m in mobs: monster(m)
+	boss_art.fragments(self)
 	if core_phase2_active(): draw_core_shield(core_boss())
 	for beam in beams:
 		var fade=clamp(beam.t/beam.max,0.0,1.0)
@@ -3570,10 +3621,14 @@ func arena_world():
 			continue
 		if burst.has("surge"):
 			var radius=surge_radius(burst)
-			draw_arc(burst.p,radius,0,TAU,96,Color("fa3087",0.46),30)
-			draw_arc(burst.p,radius+12,0,TAU,96,Color("ff98c2"),4)
-			draw_arc(burst.p,radius-9,0,TAU,96,GOLD,2)
-			radial_marks(burst.p,radius+12,24,0,WHITE,-22)
+			var a=routes.gap_angle(radius) if burst.has("gap") else 0.0
+			var axis=burst.get("gap",0.0)
+			for offset in [0,12,-9]:
+				var color=Color("fa3087",0.46) if offset==0 else (Color("ff98c2") if offset>0 else GOLD)
+				draw_arc(burst.p,radius+offset,axis+a,axis+TAU-a,96,color,30 if offset==0 else 3)
+			for side in [-1,1]:
+				var v=Vector2.RIGHT.rotated(axis+side*a)
+				draw_line(burst.p+v*(radius-15),burst.p+v*(radius+15),CYAN,4)
 			continue
 		if burst.has("zone"):
 			if burst.cross:
@@ -3626,7 +3681,7 @@ func arena_world():
 		glow(cp,24,Color("ffe066"))
 		draw_core_model(cp,0.82,1.0)
 
-	if intro>0: return
+	if intro>0 or events.hint(self): return
 	var boss_chest=nearby_boss_chest()
 	var accident_near=accident_stage==3 and not accident_chest.is_empty() and pos.distance_to(accident_chest.p)<78.0
 	if accident_near:
@@ -3670,12 +3725,15 @@ func draw_loot_notice():
 	ui.toast(self,loot_card_rect(),d,loot_alpha())
 
 func arena_hud():
+	events.hud(self)
+	if wave==20 and mobs.is_empty() and events.battery_waiting(): label(480,113,"E — подобрать аккумулятор     •     Enter — завершить смену",16,WHITE,0.5)
 	for box in boxes: marker(box,GOLD)
 	for chest in boss_chests: marker(chest["p"],RARITY_EPIC)
 	if not accident_chest.is_empty(): marker(accident_chest.p,Color("ff8335"))
 	for m in mobs:
 		if m.kind==3: marker(m.p,RED)
 	rect(0,0,960,47,DARK)
+	fields.gate_timer(self)
 	var hw=96 if gear[SHIELD] else 170
 	label(14,21,"ОЗ %d/%d"%[max(0,ceil(hp)),cap],14)
 	rect(14,29,hw,7,Color("342739"))
@@ -3694,17 +3752,17 @@ func arena_hud():
 			break
 	if boss:
 		var title=BOSS_NAMES.get(wave,"БОСС")+("  •  %d"%boss.phase if wave==20 else "")
-		var core_shield=float(boss.get("energy_shield",0.0)) if wave==20 and boss.phase==2 else 0.0
+		var core_shield=float(boss.get("energy_shield",0.0)) if wave in [5,10,20] else 0.0
 		var core_shield_max=maxf(float(boss.get("energy_shield_max",1.0)),1.0)
-		label(452 if core_shield>0.0 else 478,19,"%02d   /   %s   •   %d%%"%[wave,title,ceil(100*(boss.life/boss.max))],14,WHITE,0.5)
+		label(441 if core_shield>0.0 else 478,19,"%02d   /   %s   •   %d%%"%[wave,title,ceil(100*(boss.life/boss.max))],14,WHITE,0.5)
 		if core_shield>0.0:
-			# Голубая полоса барьера всегда НАД шкалой здоровья и исчезает при пробитии.
+			var layer_tint=GOLD if wave==5 else Color("70efff")
 			rect(344,26,268,5,Color("153043"))
-			rect(344,26,268*clampf(core_shield/core_shield_max,0.0,1.0),5,Color("70efff"))
-			draw_rect(Rect2(344,26,268,5),Color("9bf7ff",0.9),false,1)
+			rect(344,26,268*clampf(core_shield/core_shield_max,0.0,1.0),5,layer_tint)
+			draw_rect(Rect2(344,26,268,5),layer_tint.lightened(0.25),false,1)
 			rect(344,33,268,7,Color("422938"))
 			rect(344,33,268*boss.life/boss.max,7,RED)
-			label(633,19,"ЩИТ  %d%%"%ceil(100*core_shield/core_shield_max),11,Color("9bf7ff"),1)
+			label(626,19,("БРОНЯ %d%%" if wave==5 else "ЩИТ  %d%%")%ceil(100*core_shield/core_shield_max),11,layer_tint,1)
 		else:
 			rect(344,29,268,7,Color("422938"))
 			rect(344,29,268*boss.life/boss.max,7,RED)
@@ -3913,11 +3971,11 @@ func item_stat_rows(i):
 			var base_radius=78*PICKUP_RADIUS_MULT*(1.1 if hero==0 else 1.0)
 			add.call("Бонус к подбору",base_radius*MAGNET_STEP/78,pickup_radius()-base_radius,"radius")
 			add.call("Монеты и опыт",0.0,10.0*bonus("extra"),"%")
-			add.call("Общий радиус, px",base_radius,pickup_radius(),"")
+			add.call("Общий радиус",base_radius,pickup_radius(),"")
 			add.call("Скорость притяжения",0,10*bonus("accel"),"%")
 		1:
 			add.call("Радиус замедления",108.0,ice_radius(),"radius")
-			add.call("Урон льда",11.25,8.0+(3.25+2*bonus("winter"))*n+8.0*bonus("ice_damage"),"")
+			add.call("Урон льда",11.25,(8.0+(3.25+2*bonus("winter"))*n+8.0*bonus("ice_damage")) if gear[2] or bonus("winter") or bonus("ice_damage") else 0,"")
 			add.call("Крит льда",0.0,5.0*bonus("ice_crit"),"pp")
 			add.call("Замедление",32.0,32.0+4.0*bonus("slow"),"%")
 		2:
@@ -3944,7 +4002,6 @@ func item_stat_rows(i):
 		6:
 			add.call("Скорость движения",10.0,10.0*n+9.0*bonus("stride"),"px")
 			add.call("Ускорение после удара",0.0,15.0*bonus("sprint"),"%")
-			add.call("Бонус скорости",0,3*bonus("momentum"),"%")
 		7:
 			add.call("Урон рельсотрона",RAIL_LASER_BONUS*0.93,RAIL_LASER_BONUS*0.93*n+9.3*bonus("laser"),"")
 			add.call("Темп луча",0.0,12.0*bonus("rail_speed"),"%")
@@ -3957,7 +4014,6 @@ func item_stat_rows(i):
 			add.call("Ёмкость щита",8.0,float(shield_max()),"hp")
 			add.call("Темп зарядки",0,10*bonus("ward"),"%")
 			add.call("Заряд за 20 убийств",0,2*bonus("recharge"))
-	if i in [7,8]: add.call("Бонус к урону луча",0,4*bonus("conduct"),"%")
 	return rows
 
 func signed_num(value,decimals=1,suffix=""):
@@ -3967,80 +4023,16 @@ func item_heading(i):
 	return "%s • Уровень %d"%[LOOT[i],maxi(1,gear[i])]
 
 func item_bonus_lines(i):
-	# Короткие подписанные бонусы для инвентаря. Все линейные величины — в % от базы.
-	var n=maxi(1,gear[i]); var lines=[]
-	match i:
-		0:
-			var base=78.0*PICKUP_RADIUS_MULT*(1.1 if hero==0 else 1.0)
-			lines.append({"text":"Радиус подбора "+signed_num((pickup_radius()/base-1.0)*100.0,1,"%")})
-			if bonus("extra")>0: lines.append({"text":"Монеты и опыт +%d%%"%(10*bonus("extra"))})
-			if bonus("accel")>0: lines.append({"text":"Скорость притяжения +%d%%"%(10*bonus("accel"))})
-		1:
-			if ice_radius()>108.0: lines.append({"text":"Радиус замедления "+signed_num((ice_radius()/108.0-1.0)*100.0,1,"%")})
-			var ice_bonus=3.25*(n-1)+8.0*bonus("ice_damage")
-			if ice_bonus>0.0: lines.append({"text":"Урон "+signed_num(ice_bonus,2)})
-			if bonus("ice_crit")>0: lines.append({"text":"Шанс крита +%d%%"%(5*bonus("ice_crit"))})
-			if bonus("slow")>0: lines.append({"text":"Замедление +%d%%"%(4*bonus("slow"))})
-			if bonus("winter")>0: lines.append({"text":"+%d урона за уровень"%(2*bonus("winter")),"special":true})
-		2:
-			lines.append({"text":"Урон "+signed_num(9.0+4.7*n+8.0*bonus("volt"),2)})
-			lines.append({"text":"Целей: %d"%coil_targets()})
-			if bonus("volt")>0: lines.append({"text":"Урон +%d"% (8*bonus("volt"))})
-			if bonus("reach")>0: lines.append({"text":"Дальность "+signed_num(25.0*bonus("reach")/255.0*100.0,1,"%")})
-			if bonus("arc")>0: lines.append({"text":"Частота +%d%%"%(8*bonus("arc"))})
-		3:
-			lines.append({"text":"Частота атак "+signed_num((attack_pace()/BASE_PACE-1.0)*100.0,1,"%")})
-			if bonus("amplify")>0: lines.append({"text":"Частота атак +%d%% за уровень"%(2*bonus("amplify"))})
-			if bonus("haste")>0: lines.append({"text":"Частота атак +%d%%"%(8*bonus("haste"))})
-			lines.append({"text":"Враги появляются чаще на %d%%"%(16*n),"negative":true})
-			if bonus("burst")>0: lines.append({"text":"Лечение +%d ОЗ за 10 убийств"%(2*bonus("burst"))})
-		4:
-			lines.append({"text":"Урон "+signed_num(saw_damage(),2)})
-			if bonus("teeth")>0: lines.append({"text":"Урон +%d"%(8*bonus("teeth"))})
-			if bonus("saw_crit")>0: lines.append({"text":"Шанс крита +%d%%"%(5*bonus("saw_crit"))})
-			if bonus("spin")>0: lines.append({"text":"Скорость вращения +%d%%"%(15*bonus("spin"))})
-			if saw_count()>1: lines.append({"text":"Количество пил +%d"%(saw_count()-1)})
-			if bonus("orbit")>0: lines.append({"text":"Радиус вращения "+signed_num(5.0*bonus("orbit")/60.0*100.0,1,"%")})
-		5:
-			lines.append({"text":"Лечение за золото "+signed_num(PICKUP_HEAL*n+PICKUP_HEAL_BONUS*bonus("heal"),3," ОЗ")})
-			if bonus("heal")>0: lines.append({"text":"Лечение +%s ОЗ"%(num(PICKUP_HEAL_BONUS*bonus("heal"),2))})
-			if bonus("recovery")>0: lines.append({"text":"Лечение за уровень +%d ОЗ"%(6*bonus("recovery"))})
-			if bonus("capacity")>0 or bonus("reserve")>0: lines.append({"text":"Запас ОЗ +%d"%(12*bonus("capacity")+2*bonus("reserve"))})
-		6:
-			lines.append({"text":"Скорость передвижения "+signed_num((10.0*n+9.0*bonus("stride"))/190.0*100.0,1,"%")})
-			if bonus("stride")>0: lines.append({"text":"Скорость передвижения +%s%%"%(num(9.0*bonus("stride")/190.0*100.0,1))})
-			if bonus("sprint")>0: lines.append({"text":"Скорость после удара +%d%%"%(15*bonus("sprint"))})
-			if bonus("momentum")>0: lines.append({"text":"Скорость передвижения +%d%%"%(3*bonus("momentum"))})
-		7:
-			lines.append({"text":"Урон "+signed_num(RAIL_LASER_BONUS*0.93*n+9.3*bonus("laser"),2)})
-			if bonus("laser")>0: lines.append({"text":"Урон +%s"%(num(9.3*bonus("laser"),2))})
-			if bonus("rail_speed")>0: lines.append({"text":"Частота стрельбы +%d%%"%(12*bonus("rail_speed"))})
-			if bonus("rail_crit")>0: lines.append({"text":"Шанс крита +%d%%"%(5*bonus("rail_crit"))})
-			if bonus("conduct")>0: lines.append({"text":"Урон рельсотрона +%d%%"%(4*bonus("conduct"))})
-		8:
-			lines.append({"text":"Частота выстрелов "+signed_num((rail_speed()-1.0)*100.0,1,"%")})
-			if bonus("cycle")>0: lines.append({"text":"Частота стрельбы +%d%%"%(15*bonus("cycle"))})
-			if bonus("pierce")>0: lines.append({"text":"Пробитие +%d"%(bonus("pierce"))})
-			if bonus("conduct")>0: lines.append({"text":"Урон рельсотрона +%d%%"%(4*bonus("conduct"))})
-		9:
-			lines.append({"text":"Запас +%d"%roundi(shield_max())})
-			if bonus("ward")>0: lines.append({"text":"Восстановление +%d%%"%(10*bonus("ward"))})
-			if bonus("recharge")>0: lines.append({"text":"Заряд +%d за 20 убийств"%(2*bonus("recharge"))})
-		10:
-			lines.append({"text":"Урон "+signed_num(kit.pulse_damage(self),1)})
-			if bonus("pulse")>0: lines.append({"text":"Урон +%d"%(8*bonus("pulse"))})
-			if kit.pulse_radius(self)>175.0: lines.append({"text":"Радиус "+signed_num((kit.pulse_radius(self)/175.0-1.0)*100.0,1,"%")})
-			if bonus("pulse_rate")>0: lines.append({"text":"Частота +%d%%"%(10*bonus("pulse_rate"))})
-		11:
-			lines.append({"text":"Урон "+signed_num(kit.acid(self),2)})
-			if bonus("acid")>0: lines.append({"text":"Урон +%d"%(3*bonus("acid"))})
-			if kit.duration(self)>2.5: lines.append({"text":"Время действия +%s с"%(num(kit.duration(self)-2.5,1))})
-			if kit.radius(self)>78.0: lines.append({"text":"Радиус "+signed_num((kit.radius(self)/78.0-1.0)*100.0,1,"%")})
-		12:
-			lines.append({"text":"Возврат урона "+signed_num(kit.ratio(self)*100.0,1,"%")})
-			if bonus("mirror")>0: lines.append({"text":"Возврат урона +%d%%"%(8*bonus("mirror"))})
-			if bonus("reset")>0: lines.append({"text":"Частота отражения +%d%%"%(12*bonus("reset"))})
-			if bonus("bounce")>0: lines.append({"text":"Урон отражения +%d"%(4*bonus("bounce"))})
+	var lines=[]
+	for row in item_stat_rows(i):
+		if row.current==0: continue
+		var text=row.label+"  "+num(row.current,3)+{"%":"%","pp":"%","hp":" ОЗ","px":" ед./с"}.get(row.unit,"")
+		if row.label=="Заряд за 20 убийств": text=bonus_text({"key":"recharge","value":row.current})
+		var gold=row.label in ["Добавочный урон","Лечение за 10 убийств"]
+		lines.append({"text":text,"special":gold,"negative":row.label=="Темп появления врагов"})
+	if i==1 and bonus("winter"): lines.append({"text":bonus_text({"key":"winter","value":2*bonus("winter")}),"special":true})
+	if recovery_by_item.has(i): lines.append({"text":"Лечение за уровень +%d ОЗ"%recovery_by_item[i]})
+	if bonus("reserve") and i!=5 and reserve_by_item.has(i): lines.append({"text":"Запас ОЗ +%d"%reserve_by_item[i]})
 	return lines
 
 func inventory_row_rect(i):
@@ -4116,7 +4108,7 @@ func level_card(slot,choice,chosen):
 		draw_item_icon(choice,Vector2(cx,cy),false,1.0,60.0)
 		var old=gear[choice]
 		var target=old+1
-		var heading=LOOT[choice] if old==0 else "%s • Уровень %d"%[LOOT[choice],target]
+		var heading="%s • Уровень %d"%[LOOT[choice],target]
 		var heading_size=20 if choice in [8,10,11] else 23
 		var heading_width=ThemeDB.fallback_font.get_string_size(heading,HORIZONTAL_ALIGNMENT_LEFT,-1,heading_size).x
 		if heading_width>w-18: heading_size=maxi(13,floori(heading_size*(w-18)/heading_width))
@@ -4124,7 +4116,7 @@ func level_card(slot,choice,chosen):
 		label(cx,y+153,"Новый предмет" if old==0 else ["Обычный","Редкий","Эпический"][rarities[choice]],15,tint,0.5)
 		var many=offers[slot].size()>=3
 		for j in offers[slot].size():
-			ui.fit(self,Vector2(x+12,y+(168 if many else 174)+j*(15 if many else 19)),BONUS_LABELS[offers[slot][j]],240,13 if many else 14,WHITE)
+			ui.fit(self,Vector2(x+12,y+(168 if many else 174)+j*(15 if many else 19)),bonus_text(offers[slot][j]),240,13 if many else 14,WHITE)
 
 	if chosen:
 		rect(x+12,y+h-37,w-24,26,Color(tint,0.16))
@@ -4224,7 +4216,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.9.3",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.9.4",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)

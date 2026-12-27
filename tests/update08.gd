@@ -122,17 +122,17 @@ func check():
 	for bw in g.BOSS_WAVES:
 		var table=g.BOSS_REWARD_TABLES[bw]
 		assert(table.size()>=3)
-		assert(not g.BOSS_REWARD_INFO.has(table[0]))
+		assert(g.BOSS_REWARD_INFO[table[0]].rarity=="ОБЫЧНАЯ")
 		for id in table.slice(1):
 			assert(not all_ids.has(id) and g.BOSS_REWARD_INFO.has(id) and not g.LOOT.has(id))
 			all_ids[id]=true
-		assert(g.roll_boss_reward(bw,0.0)==table[0] and g.roll_boss_reward(bw,0.599)==table[0])
-		assert(g.roll_boss_reward(bw,0.6)==table[1] and g.roll_boss_reward(bw,0.899)==table[1])
-		assert(g.roll_boss_reward(bw,0.9)==table[2] and g.roll_boss_reward(bw,1.0)==table[2])
+		assert(g.roll_boss_rewards(bw,1,1,0.599)==[table[0]])
+		assert(g.roll_boss_rewards(bw,0.299,1,0.60)==[table[1]])
+		assert(g.roll_boss_rewards(bw,0.30,0.099,1)==[table[2]])
 	assert(g.BOSS_REWARD_TABLES[10][2]==g.BACKPACK_ID and g.BOSS_REWARD_INFO[g.BACKPACK_ID]["rarity"]=="ЭПИЧЕСКИЙ")
 	var bp_hits=0
 	for i in 10000:
-		if g.roll_boss_reward(10,randf())==g.BACKPACK_ID: bp_hits+=1
+		if g.BACKPACK_ID in g.roll_boss_rewards(10,1,randf()): bp_hits+=1
 	assert(bp_hits>850 and bp_hits<1150)
 	g.start(); g.left=0; g.mobs.clear(); g.drops.clear(); g.gun=999.0; g.wave=10; g.spawn(3)
 	var boss=g.mobs[0]; var chest_center=g.pos.distance_to(boss.p); g.hit(boss,1000000000.0)

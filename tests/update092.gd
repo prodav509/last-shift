@@ -44,9 +44,9 @@ func check():
 			assert(next!=id and g.crate_rank==rank and g.rerolls==2)
 			var keys=g.offers[0].duplicate()
 			click(g.CRATE_CARD)
-			assert(g.combat_count()==1 and g.gear[next]==rank and g.upgrades==0)
+			assert(g.combat_count()==1 and g.gear[next]==1 and keys.size()==rank and g.upgrades==0)
 			assert(g.loot_current["keys"]==keys and g.level_choices.is_empty())
-			for key in keys: assert(g.bonus(key)==1)
+			for key in keys: assert(is_equal_approx(g.bonus(key.key)*g.ROLLS[key.key][2],float(key.value)))
 			combat=true
 		if passive and combat and g.combat_count()==1: break
 	assert(passive and combat)
@@ -76,7 +76,7 @@ func check():
 	g.choice_key(KEY_R)
 	assert(g.rerolls==3 and g.level_choices==[g.SHIELD])
 	g.choice_key(KEY_ENTER)
-	assert(g.shield>=24 and g.combat_count()==4)
+	assert(g.shield==8 and g.combat_count()==4)
 	for w in g.BOSS_WAVES:
 		g.start()
 		g.wave=w

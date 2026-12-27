@@ -50,7 +50,7 @@ func check():
 	for pair in [[5,g.VEST_ID],[10,g.BACKPACK_ID],[15,g.DRONE_ID],[20,g.CORE_ID]]:
 		assert(g.BOSS_REWARD_TABLES[pair[0]][2]==pair[1])
 		assert(g.BOSS_REWARD_INFO[pair[1]]["rarity"]=="ЭПИЧЕСКИЙ")
-		assert(g.roll_boss_reward(pair[0],0.9)==pair[1] and g.roll_boss_reward(pair[0],0.899)!=pair[1])
+		assert(g.roll_boss_rewards(pair[0],1,0.099)==[pair[1]] and g.roll_boss_rewards(pair[0],1,0.10).is_empty())
 	var unique_ids={}
 	for w in g.BOSS_WAVES:
 		assert(g.BOSS_REWARD_TABLES[w].size()==3)

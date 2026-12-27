@@ -53,7 +53,7 @@ func check():
 		elif id>=0: basic+=1
 		var b=g.roll_bonus(i%9)
 		assert(b.size() in [1,2])
-		for key in b: assert(key in g.BONUS_POOLS[i%9] and g.BONUS_LABELS.has(key))
+		for key in b: assert(key in g.BONUS_POOLS[i%9] and g.ROLLS.has(key))
 		if b.size()==2:
 			assert(b[0]!=b[1])
 			doubles+=1
@@ -168,7 +168,7 @@ func check():
 			assert(m.dash)
 			g.boss_tick(m,0.4,100)
 			assert(is_equal_approx(g.hp,100-g.boss_damage(32)) and m.p==aim)
-		if w==15: assert(g.mobs.size()==4 and g.bullets.size()==12)
+		if w==15: assert(g.mobs.size()==2 and g.mobs[1].role=="portal" and g.bullets.size()==12)
 		if w==20:
 			g.hit(m,m.max)
 			g.boss_tick(m,0.2,100)

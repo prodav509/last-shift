@@ -134,7 +134,7 @@ func check():
 	assert(found_item and g.note_time==0.0)
 	var card=g.loot_current.duplicate()
 	var item_rank=int(g.gear[card["id"]])
-	assert(card["name"]==g.LOOT[card["id"]] and card["color"]==[g.WHITE,g.WHITE,g.BLUE,g.RARITY_EPIC][item_rank])
+	assert(card["name"]==g.LOOT[card["id"]] and card["color"]==[g.WHITE,g.WHITE,g.BLUE,g.RARITY_EPIC][card["keys"].size()])
 	assert(card["rarity"] in ["ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"] and card["badge"]=="Ур. %d"%item_rank)
 	assert(card["bonus"].begins_with("+") and card["bonus"].length()>5)
 	assert(is_equal_approx(g.LOOT_SHOW_TIME,3.0) and g.loot_feed.is_empty() and g.loot_elapsed==0.0)
@@ -266,7 +266,7 @@ func check():
 	g.perks["extra"]=1
 	g.drops=[[g.pos,2,0.0],[g.pos,0,1.6]]
 	g.tick(0.033,Vector2.ZERO)
-	assert(g.coins==9 and is_equal_approx(g.xp,1.76) and g.resources==2)
+	assert(g.coins==9 and is_equal_approx(g.xp,1.76) and g.resources==20)
 	g.start()
 	assert(g.xp_need()==g.level+6)
 	# Уровень: игра встаёт на паузу и предлагает три разные карточки.
@@ -790,7 +790,7 @@ func check():
 		assert(is_equal_approx(boss.cd,2.25))
 		var old_boss_hp=410*g.wave_health_scale(boss_wave)*boss_base_factors[boss_wave]
 		assert(g.BOSS_HEALTH_BUFF[boss_wave]>1.0 and g.BOSS_DAMAGE_BUFF[boss_wave]>1.0)
-		assert(is_equal_approx(boss.life,old_boss_hp*g.BOSS_HEALTH_BUFF[boss_wave]))
+		assert(is_equal_approx(boss.life,old_boss_hp*1.14*g.BOSS_HEALTH_BUFF[boss_wave]))
 		assert(is_equal_approx(boss.max,boss.life) and boss.life>previous_boss_hp and boss.life>old_boss_hp)
 		previous_boss_hp=boss.life
 		boss_hp_list.append(boss.life)
@@ -817,12 +817,14 @@ func check():
 	seed(13)
 	g.start()
 	var bosses=0
+	var expected_kills=0
 	var last=0
 	var picks=0
 	var stalled=0
 	for i in 60000:
 		if g.wave!=last:
 			last=g.wave
+			expected_kills+=g.left+g.mobs.size()
 			print("wave ",last," hp ",g.hp," gear ",g.gear)
 			if last%5==0:
 				assert(g.mobs[0].kind==3 and g.intro==g.INTRO_SECONDS)
@@ -840,8 +842,10 @@ func check():
 			var quarry=g.mobs[0]
 			for enemy in g.mobs:
 				if g.pos.distance_to(enemy.p)<g.pos.distance_to(quarry.p): quarry=enemy
-			goal=quarry.p
+			goal=quarry.p+quarry.p.direction_to(g.pos)*125
 		if g.nearby_boss_chest()!=null: g.open_boss_chest(g.nearby_boss_chest())
+		if g.events.battery_waiting():
+			if not g.events.interact(g): goal=g.events.ground.back().p
 		if g.rest>0 and not g.boss_chests.is_empty(): goal=g.boss_chests[0]["p"]
 		elif g.rest>0 and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
 		elif g.rest>0 and not g.drops.is_empty():
@@ -853,12 +857,13 @@ func check():
 		if g.crate_rank>0: g.choose_item(0)
 		if g.pending_weapon>=0: g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
 		var move_dir=g.pos.direction_to(goal)
-		if g.hp<g.cap*0.48:
+		if g.hp<g.cap*0.48 or only_stragglers:
 			var escape=Vector2.ZERO
 			for enemy in g.mobs:
 				var away=g.pos-enemy.p
 				var gap=away.length()
-				if gap>0.01 and gap<175.0: escape+=away/gap*(175.0-gap)
+				var margin=175.0 if g.hp<g.cap*0.48 else 90.0
+				if gap>0.01 and gap<margin: escape+=away/gap*(margin-gap)
 			if escape.length()>0.01: move_dir=(move_dir+escape.normalized()*1.35).normalized()
 		if g.core_phase2_active():
 			var boundary=g.CORE_SAFE_RECT.grow(-16)
@@ -905,4 +910,4 @@ func check():
 	print("boxes ",g.opened," coins ",g.coins," choices ",picks)
 	print("railgun level ",g.rail_level)
 	print(g.mode," kills ",g.kills," bosses ",bosses," ",g.death_cause)
-	quit(0 if g.mode=="won" and g.wave==20 and bosses==4 and g.kills>=904 and picks>0 else 1)
+	quit(0 if g.mode=="won" and g.wave==20 and bosses==4 and g.kills>=expected_kills and picks>0 else 1)

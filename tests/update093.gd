@@ -13,19 +13,9 @@ func check():
 		assert(g.DESC[i].length()>10 and g.DESC[i].length()<90)
 		assert(not g.DESC[i].contains(" px") and not g.DESC[i].contains("пикс") and not g.DESC[i].contains("п.п.") and not g.DESC[i].contains("урон льда"))
 	assert(g.DESC[1]=="Замедляет врагов на 32%.")
-	assert(g.BONUS_LABELS["frost"]=="Радиус +11,1%" and g.BONUS_LABELS["ice_damage"]=="Урон +8")
-	assert(g.BONUS_LABELS["ice_crit"]=="Шанс крита +5%" and g.BONUS_LABELS["slow"]=="Замедление +4%")
-	assert(g.BONUS_LABELS["winter"]=="+2 урона за уровень")
-	assert(g.BONUS_LABELS["acid"]=="Урон +3" and g.BONUS_LABELS["linger"]=="Время действия +0,5 с")
-	assert(g.BONUS_LABELS["cloud"]=="Радиус +11,5%" and g.BONUS_LABELS["haste"]=="Частота атак +8%")
-	assert(g.BONUS_LABELS["amplify"]=="Частота атак +2% за уровень")
-	for key in g.BONUS_LABELS:
-		var text=g.BONUS_LABELS[key]
-		assert(not text.contains(" px") and not text.contains("px/") and not text.contains(" п.п.") and not text.contains("пикс"))
-	# Проценты точно соответствуют базовым значениям игры.
-	assert(is_equal_approx(12.0/108.0*100.0,11.111111) and g.BONUS_LABELS["frost"]=="Радиус +11,1%")
-	assert(g.BONUS_LABELS["pulse"]=="Урон +8" and g.BONUS_LABELS["wave_radius"]=="Радиус +6,9%" and g.BONUS_LABELS["orbit"]=="Радиус вращения +8,3%")
-	assert(g.BONUS_LABELS["stride"]=="Скорость передвижения +4,7%" and g.BONUS_LABELS["reach"]=="Дальность +9,8%")
+	for key in g.ROLLS:
+		var spec=g.ROLLS[key]
+		assert(spec[0]>0 and spec[0]<=spec[1] and g.bonus_text({"key":key,"value":spec[0]}).length()>3)
 	# Итоговый уровень — в заголовке; строки бонусов не повторяют название предмета.
 	fresh(g); g.gear=[5,5,5,5,5,5,5,7,8,5,5,5,5]; g.rarities[1]=2
 	assert(g.item_heading(1)=="Кристалл • Уровень 5")
@@ -43,11 +33,11 @@ func check():
 	for line in g.item_bonus_lines(1):
 		crystal+=line.text+" | "
 		if line.get("special",false): special=true
-	assert(crystal.contains("Урон +21") and crystal.contains("Шанс крита +5%") and crystal.contains("Замедление +4%") and crystal.contains("+2 урона за уровень") and crystal.contains("Радиус") and special)
+	assert(crystal.contains("42,25") and crystal.contains("5%") and crystal.contains("36%") and crystal.contains("+2 за уровень") and crystal.contains("Радиус") and special)
 	# Токсин: подписанные урон/время/радиус в процентах.
 	fresh(g); g.gear[11]=3; g.perks={"acid":1,"linger":1,"cloud":1}
 	var toxin=""; for line in g.item_bonus_lines(11): toxin+=line.text+" | "
-	assert(toxin.contains("Урон +3") and toxin.contains("Время действия +0,5 с") and toxin.contains("Радиус"))
+	assert(toxin.contains("16,6") and toxin.contains("Длительность, с  3") and toxin.contains("Радиус"))
 	assert(not toxin.contains("px"))
 	# Часы: преимущество и недостаток — разные строки, недостаток помечен negative.
 	fresh(g); g.gear[3]=4; g.perks={"amplify":1,"haste":1}
@@ -55,20 +45,20 @@ func check():
 	for line in g.item_bonus_lines(3):
 		if line.get("negative",false): clock_negative+=line.text
 		else: clock_positive+=line.text+" | "
-	assert(clock_positive.contains("Частота атак") and clock_positive.contains("+2% за уровень") and clock_positive.contains("+8%"))
-	assert(clock_negative.contains("Враги появляются чаще") and clock_negative.contains("64%"))
+	assert(clock_positive.contains("Темп атак") and clock_positive.contains("60%"))
+	assert(clock_negative.contains("Темп появления врагов") and clock_negative.contains("64%"))
 	# У Щита нет отдельного улучшения ёмкости; остаются запас и восстановление.
 	assert(not "plating" in g.BONUS_POOLS[g.SHIELD] and "recharge" in g.BONUS_POOLS[g.SHIELD])
 	fresh(g); g.perks={"recharge":2}; g.gear[g.SHIELD]=3
 	var shield=""; for line in g.item_bonus_lines(g.SHIELD): shield+=line.text+" | "
-	assert(shield.contains("Запас +24") and shield.contains("Заряд +4 за 20 убийств") and not shield.contains("Ёмкость"))
+	assert(shield.contains("24 ОЗ") and shield.contains("Восстанавливает 4 ед. щита за 20 убийств"))
 	# Лимит Катушки: 10 целей, лишняя цель не предлагается.
 	fresh(g); g.gear[2]=9; g.perks={"links":0}; assert(g.coil_targets()==10)
 	for i in 250: assert(not "links" in g.roll_bonus(2,true))
 	# 2. Золотистое выделение только для настоящих особых бонусов из ящика.
-	for key in ["accel","winter","arc","burst","momentum","conduct","ward","bounce","reserve"]:
+	for key in ["winter","burst","bounce"]:
 		assert(g.is_special_bonus(key))
-	for key in ["ice_damage","teeth","haste","recharge","links"]:
+	for key in ["accel","arc","ward","momentum","conduct","reserve","ice_damage","teeth","haste","recharge","links"]:
 		assert(not g.is_special_bonus(key))
 	fresh(g); g.give_item(1,3,true,["ice_damage"]); assert(g.loot_current.get("special",false)==false)
 	assert(g.loot_current.rarity=="ЭПИЧЕСКИЙ" and g.loot_current.color==g.item_color(1))
@@ -96,7 +86,7 @@ func check():
 		assert(g.roll_boss_rewards(w,0.30,0.10).is_empty())
 		assert(g.roll_boss_rewards(w,0.29,0.10)==[t[1]])
 		assert(g.roll_boss_rewards(w,0.30,0.09)==[t[2]])
-		# Обычная категория отложена: её слот не выдаётся даже при нулевых бросках.
+		assert(g.roll_boss_rewards(w,0,0,0)==t)
 		assert(not t[0] in both)
 	# Совпадение даёт две отдельные награды и каждую — отдельным уведомлением.
 	fresh(g); g.boss_trophies.clear(); g.back_item=""; g.vest_owned=false; g.drone_owned=false; g.core_unlocked=false; g.loot_feed.clear(); g.loot_current={}
@@ -113,6 +103,6 @@ func check():
 	for i in 7: g.move_hero(0.05,Vector2.ZERO)
 	assert(g.boot_trail.size()<old_count)
 	var source=FileAccess.get_file_as_string("res://shift.gd")
-	assert(source.contains("func draw_boot_trail") and not source.contains("equipment_pixels(jet"))
+	assert(source.contains("func draw_boot_trail") and source.contains("equipment_pixels(boot"))
 	print("0.9.3 OK")
 	quit(0)

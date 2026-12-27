@@ -26,14 +26,14 @@ func entries(g):
 		for id in [g.COMBAT_ITEMS,[0,3,5,6],[],[7,8]][tab]:
 			if g.gear[id]>0: list.append(id)
 		if tab==1:
-			for id in ["plate","boots","sphere"]:
+			for id in ["plate","boots","sphere","booster","module"]:
 				if id in g.boss_trophies: list.append(id)
 		if tab==3:
 			for part in g.workshop.part_count(g.hero):
 				if g.workshop.installed(g.hero,part): list.append([g.hero,part])
 	return list
 
-func row(i): return Rect2(44,134+i*43,310,40)
+func row(i): return Rect2(44,134+i*33,310,31)
 func category(i): return Rect2(44+i*220,81,212,38)
 
 func step(g,d):
@@ -123,10 +123,10 @@ func draw(g):
 		g.draw_rect(r,EDGE if index==i else PANEL)
 		var c=color(g,id)
 		g.draw_rect(r,c if index==i or c in [g.BLUE,g.RARITY_EPIC] else EDGE,false,1)
-		if index==i: g.rect(44,y,4,40,c)
-		icon(g,id,Vector2(71,y+20),33)
-		fit(g,Vector2(98,y+25),title(g,id),193 if id is int else 240,15,g.WHITE)
-		if id is int: g.label(342,y+25,"%d/20"%g.gear[id],13,c,1)
+		if index==i: g.rect(44,y,4,31,c)
+		icon(g,id,Vector2(71,y+15),28)
+		fit(g,Vector2(98,y+21),title(g,id),193 if id is int else 240,15,g.WHITE)
+		if id is int: g.label(342,y+21,"%d/20"%g.gear[id],13,c,1)
 	var selected=list[index]
 	var col=color(g,selected)
 	g.rect(370,134,546,298,PANEL)
@@ -137,7 +137,7 @@ func draw(g):
 	fit(g,Vector2(472,184),heading,424,23,g.WHITE)
 	if selected is String:
 		var info=g.BOSS_REWARD_INFO[selected]
-		g.label(472,211,"Редкая награда босса" if info.color==g.BLUE else "Эпическая награда босса",16,col)
+		g.label(472,211,info.rarity.capitalize()+" награда босса",16,col)
 		g.label(396,394,"В коллекции профиля" if selected in [g.CORE_ID,"reactor"] else ("Активно до конца смены" if tab==1 else "Экипировано"),15,g.CYAN)
 		fit(g,Vector2(396,271),info.bonus,498,17,g.WHITE)
 		if selected in ["sphere","boots"]:
@@ -156,8 +156,8 @@ func draw(g):
 		for line in g.item_bonus_lines(selected):
 			var special=bool(line.get("special",false)); var negative=bool(line.get("negative",false))
 			var ink=Color("ffd166") if special else (Color("ff9b9b") if negative else g.WHITE)
-			g.label(398,y,"★ Особый: "+line.text if special else ("• "+line.text),15,ink)
-			y+=24
+			g.label(398,y,"★ "+line.text if special else ("• "+line.text),15,ink)
+			y+=19
 
 func blocked(g,r):
 	var area=r.grow(24)
@@ -171,12 +171,9 @@ func toast(g,r,d,fade):
 	var p=r.position
 	var c=d.color
 	var special=bool(d.get("special",false))
-	if special:
-		g.draw_rect(r.grow(4),Color(g.GOLD,0.20*fade),false,6)
-		g.glow(r.get_center(),maxf(r.size.x,r.size.y)*0.66,g.GOLD)
 	g.draw_rect(r,Color("081825",0.9*fade))
 	g.rect(p.x,p.y,3,r.size.y,Color(c,fade))
-	g.draw_rect(r,Color(g.GOLD,fade) if special else Color(c,0.5*fade),false,3 if special else 1)
+	g.draw_rect(r,Color(g.GOLD,fade*(0.74+0.24*sin(g.clock*4))) if special else Color(c,0.5*fade),false,1.5 if special else 1)
 	if d.type=="weapon": g.draw_weapon_icon(d.id,p+Vector2(34,21),fade)
 	elif d.type=="sync":
 		icon(g,d.a,p+Vector2(20,21),26,fade)
@@ -190,16 +187,9 @@ func toast(g,r,d,fade):
 		for j in lines.size(): fit(g,p+Vector2(12,51+j*17),lines[j],r.size.x-22,13,Color(g.WHITE,fade))
 	for i in d.get("keys",[]).size():
 		var key=d["keys"][i]; var gold=g.is_special_bonus(key)
-		fit(g,p+Vector2(12,51+17*i),("★ "+g.BONUS_LABELS[key]) if gold else g.BONUS_LABELS[key],r.size.x-22,13,Color(g.GOLD,fade) if gold else Color(g.WHITE,fade))
+		fit(g,p+Vector2(12,51+17*i),("★ "+g.bonus_text(key)) if gold else g.bonus_text(key),r.size.x-22,13,Color(g.GOLD,fade) if gold else Color(g.WHITE,fade))
 
 # Портреты для плашек. Палитра привязана к волне.
-const FACES={
-	5:["...111111111...","..123444444321.",".1223333333321.","012222222222210","055555555555550","066000000000660","015775000577510","011550222055110","012223444322210",".0113212123110.","..01321212310..",".2201222221022.","235501111105532","155550000055551"],
-	10:["4.....555.....4","34...57775...43","234.5222225.432","123422333224321",".1234333334321.","..12344444321..","..01222222210..","..05570007550..",".1200550550021.",".1230211120321.","121132555231121","550122222221055","551002333200155","652110000011256"],
-	15:[".......7.......","......575......",".....55755.....","....5656565....","...562333265...","..56210001265..",".5621570751265.",".5610057500165.","561000050000165","560650000056065","6.56765056765.6","..56567576565..",".56..56565..65.","56....575....65"],
-	20:[".....34443.....","...331555133...","..31065556013..",".3105000005013.",".3050077700503.","316007555700613","455075747570554","455075444570554","455075747570554","316007555700613",".3050077700503.",".3105000005013.","..31065556013..","...331555133...",".....34443....."]
-}
-
 func crate_card(g,id):
 	var r=g.CRATE_CARD
 	var x=r.position.x
@@ -214,16 +204,14 @@ func crate_card(g,id):
 	g.draw_rect(r,Color("102638"))
 	g.draw_rect(r,accent,false,2)
 	if special and not g.excluding:
-		g.draw_rect(r.grow(5),Color(g.GOLD,0.95),false,3)
-		g.glow(r.get_center(),maxf(r.size.x,r.size.y)*0.62,g.GOLD)
-		g.draw_rect(r,accent,false,2)
+		g.draw_rect(r.grow(3),Color(g.GOLD,0.74+0.24*sin(g.clock*4)),false,1.5)
 	g.rect(x,112,r.size.x,4,accent)
 	g.rect(x+22,135,86,86,Color("081521"))
 	g.glow(Vector2(x+65,178),40,c)
 	icon(g,id,Vector2(x+65,178),68)
 	g.label(x+128,151,["","ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"][rank]+"   •   НОВЫЙ ПРЕДМЕТ",14,c)
 	g.label(r.end.x-22,151,"СЛОТЫ   %d/%d"%[g.combat_count(),g.SLOT_LIMIT],14,g.GREY,1)
-	fit(g,Vector2(x+128,183),"%s • Уровень %d"%[g.LOOT[id],rank],390,25,g.WHITE)
+	fit(g,Vector2(x+128,183),"%s • Уровень %d"%[g.LOOT[id],g.gear[id]+1],390,25,g.WHITE)
 	var lines=g.wrap_text(g.DESC[id],390,14)
 	for i in lines.size(): g.label(x+128,205+18*i,lines[i],14,g.WHITE)
 	g.rect(x+22,247,500,1,Color("355066"))
@@ -231,7 +219,7 @@ func crate_card(g,id):
 	for i in g.offers[0].size():
 		var key=g.offers[0][i]; var gold=g.is_special_bonus(key)
 		g.rect(x+23,284+23*i,6,6,g.GOLD if gold else c)
-		fit(g,Vector2(x+42,292+23*i),("★ "+g.BONUS_LABELS[key]) if gold else g.BONUS_LABELS[key],470,16,g.GOLD if gold else g.WHITE)
+		fit(g,Vector2(x+42,292+23*i),("★ "+g.bonus_text(key)) if gold else g.bonus_text(key),470,16,g.GOLD if gold else g.WHITE)
 	g.rect(x+22,358,500,40,Color(accent,0.16))
 	g.label(480,384,"Исключить" if g.excluding else "Взять",17,accent,0.5)
 
@@ -337,11 +325,11 @@ func intro(g):
 			p.y+=8*sin(4*t)
 			for i in 8: g.draw_circle(p+Vector2.RIGHT.rotated(t+i*TAU/8)*106,5,Color(c,a))
 		20:
-			angle=(1-k)*PI
+			angle=0.0
 			zoom*=k+0.07*sin(8*t)
 			for i in 3: g.draw_arc(p,80+i*15,t*i,t*i+4.4,64,Color(c,0.58*a),3)
 	g.draw_set_transform(origin+p*scale,angle,Vector2.ONE*zoom*scale)
-	g.equipment_pixels(Vector2.ZERO,5.6,FACES[g.wave],c,a)
+	g.boss_art.portrait(g,a)
 	g.draw_set_transform(origin,0,Vector2.ONE*scale)
 	g.label(448,235,"ВОЛНА   %02d   /   20"%g.wave,21,Color(c,a))
 	g.label(448+60*(1-k),296,g.BOSS_NAMES[g.wave],44,Color(g.WHITE,a))

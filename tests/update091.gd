@@ -33,16 +33,16 @@ func check():
 		var rolled=g.roll_bonus(id,true)
 		counts[rolled.size()]+=1
 		for k in rolled:
-			assert(g.BONUS_LABELS.has(k) and rolled.count(k)==1)
+			assert(g.ROLLS.has(k) and rolled.count(k)==1)
 	print("Bonuses ",counts)
 	assert(counts[0]==0 and abs(counts[1]-18000)<400 and abs(counts[2]-9000)<400 and abs(counts[3]-3000)<300)
 	for id in 13:
 		fresh()
 		g.rail_level=1
 		g.give_item(id,3,true)
-		assert(g.gear[id]==3 and g.item_color(id)==g.RARITY_EPIC)
+		assert(g.gear[id]==1 and g.item_color(id)==g.RARITY_EPIC)
 		assert(g.loot_current.color==g.item_color(id))
-		for key in g.loot_current["keys"]: assert(g.bonus(key)==1)
+		for key in g.loot_current["keys"]: assert(is_equal_approx(g.bonus(key.key)*g.ROLLS[key.key][2],float(key.value)))
 		g.give_item(id,1,true)
 		assert(g.rarities[id]==3)
 	fresh()

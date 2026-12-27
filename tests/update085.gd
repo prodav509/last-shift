@@ -71,7 +71,7 @@ func check():
 	g.wave=14; var c14=g.mob_contact_damage(0); var b14=g.mob_bullet_damage(14)
 	g.wave=15; var c15=g.mob_contact_damage(0); var b15=g.mob_bullet_damage(15)
 	assert(c14>c10 and c15>c14 and b14>=b10 and b15>b14)
-	assert(g.BOSS_DAMAGE_BUFF[5]==1.22 and g.BOSS_ATTACK_INTERVAL_P1==2.052 and g.BOSS_HEALTH_BUFF[5]==1.38)
+	assert(g.BOSS_DAMAGE_BUFF[5]==1.27 and g.BOSS_ATTACK_INTERVAL_P1==2.052 and g.BOSS_HEALTH_BUFF[5]==1.49)
 	# Полосовая атака Тарана: усиленная телеграмма рисуется без ошибок.
 	g.start(); g.left=0; g.mobs.clear(); g.gun=999.0; g.wave=10; g.spawn(3)
 	var tarant=g.mobs[0]; tarant.attack="lanes"; tarant.aim=g.pos; tarant.cd=0.55
@@ -117,11 +117,14 @@ func check():
 		var stream=g.music.tracks.get(key)
 		assert(stream is AudioStreamOggVorbis and stream.loop and stream.loop_offset==0.0)
 		assert(g.music.track_length(key)>(239.0 if key=="run" else 55.0))
-		signatures[g.music.track_length(key)]=key
+		signatures[FileAccess.get_sha256("res://audio/%s.ogg"%key)]=key
 	assert(signatures.size()==6 and g.music.TITLES["boss5"]!=g.music.TITLES["boss10"] and g.music.TITLES["boss10"]!=g.music.TITLES["boss15"])
 	for w in [5,10,15]:
 		g.start(); assert(g.music.current=="run")
 		g.wave=w; g.begin_wave(); assert(g.music.current=="boss%d"%w)
+		if w in [5,10]:
+			g.hit(g.mobs[0],99999999.0)
+			assert(g.music.current=="boss%d"%w and g.mobs[0].energy_shield==0)
 		g.hit(g.mobs[0],99999999.0); assert(g.music.current=="run")
 	g.start(); assert(g.music.current=="run"); g.wave=20; g.begin_wave(); assert(g.music.current=="boss20")
 	var cb=g.mobs[0]; g.hit(cb,cb.max*0.6); g.boss_tick(cb,0.01,100); assert(g.music.current=="core_overload")

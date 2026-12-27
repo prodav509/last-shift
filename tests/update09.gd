@@ -98,8 +98,8 @@ func check():
 		var count=g.left
 		g._process(g.INTRO_SECONDS)
 		assert(g.left==count and g.intro==0)
-		assert(g.roll_boss_reward(bw,0.60)==g.BOSS_REWARD_TABLES[bw][1])
-		assert(g.roll_boss_reward(bw,0.90)==g.BOSS_REWARD_TABLES[bw][2])
+		assert(g.roll_boss_rewards(bw,0.29,1)==[g.BOSS_REWARD_TABLES[bw][1]])
+		assert(g.roll_boss_rewards(bw,1,0.09)==[g.BOSS_REWARD_TABLES[bw][2]])
 	quiet()
 	for i in [1,2,4,9,0,3,5,6]:
 		assert(g.add_item_rank(i,20)==20)
