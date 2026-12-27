@@ -94,7 +94,7 @@ func check():
 		g.wave=bw
 		g.accident_planned_wave=bw
 		g.begin_wave()
-		assert(g.intro>2 and g.intro<3 and g.mobs[0].kind==3)
+		assert(g.intro==g.INTRO_SECONDS and g.ARRIVAL>=2 and g.ARRIVAL<=3 and g.mobs[0].kind==3)
 		var count=g.left
 		g._process(g.INTRO_SECONDS)
 		assert(g.left==count and g.intro==0)

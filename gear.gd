@@ -55,6 +55,7 @@ func stats(g,id,add):
 		12:
 			add.call("Возврат урона",31,ratio(g)*100,"%")
 			add.call("Срабатываний в минуту",60/3.6,60/cooldown(g))
+			add.call("Добавочный урон",0,4*g.bonus("bounce"))
 
 func damaged(g,amount,attacker):
 	if amount<=0: return
@@ -64,7 +65,8 @@ func damaged(g,amount,attacker):
 	if g.gear[12] and reflect_cd<=0 and attacker!=null and g.mobs.has(attacker):
 		reflect_cd=cooldown(g)
 		g.effects.append([g.pos,attacker.p,g.ITEM_COLORS[12],0.2])
-		g.hit(attacker,amount*ratio(g),"Отражатель")
+		g.hit(attacker,amount*ratio(g)+4*g.bonus("bounce"),"Отражатель")
+		if g.synergy_active("return"): pulse_cd=maxf(0,pulse_cd-0.8)
 
 func block(g):
 	if not "sphere" in g.boss_trophies or sphere_cd>0: return false
@@ -86,6 +88,7 @@ func tick(g,dt):
 		waves.append({"p":g.pos,"r":pulse_radius(g),"t":0.32,"color":g.ITEM_COLORS[10]})
 		for m in g.mobs.duplicate():
 			if m.p.distance_to(g.pos)<=pulse_radius(g): g.hit(m,pulse_damage(g),g.LOOT[10])
+		if g.synergy_active("overload") and randf()<0.30: g.chain_attack()
 	cloud_cd-=dt
 	if g.gear[11] and cloud_cd<=0:
 		var target=g.nearest(g.pos,300,[])
@@ -98,7 +101,7 @@ func tick(g,dt):
 		if c.next<0.0 and c.t>=-0.001:
 			c.next+=0.5
 			for m in g.mobs.duplicate():
-				if m.p.distance_to(c.p)<=radius(g): g.hit(m,acid(g),g.LOOT[11])
+				if m.p.distance_to(c.p)<=radius(g): g.hit(m,acid(g)*(1.4 if g.synergy_active("brittle") and g.is_slowed(m) else 1),g.LOOT[11])
 		if c.t<=0: clouds.erase(c)
 
 func draw(g):
@@ -117,9 +120,5 @@ func draw(g):
 		for i in 5:
 			var p=g.pos+Vector2(0,16)-g.player_vel*0.025*i
 			g.draw_line(p-Vector2(6,0),p+Vector2(6,0),Color(g.CYAN,0.8-0.15*i),2)
-	if "sphere" in g.boss_trophies and sphere_cd<=0: icon(g,"sphere",g.pos+Vector2.RIGHT.rotated(g.anim_time*1.5)*39,1.3)
-	if g.reactor: icon(g,"reactor",g.pos+Vector2.RIGHT.rotated(-g.anim_time*0.92+5.34)*34)
-	for id in [10,11,12]:
-		if not g.gear[id] or (id==12 and reflect_cd>0): continue
-		var point=g.pos+Vector2.RIGHT.rotated(-PI/2+(id-11)*0.63)*30
-		icon(g,id,point,0.95)
+	if "sphere" in g.boss_trophies and sphere_cd<=0:
+		g.draw_arc(g.pos,23,g.anim_time*2,g.anim_time*2+1.5,20,Color(g.BLUE,0.85),2)

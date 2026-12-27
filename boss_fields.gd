@@ -63,7 +63,7 @@ func release(g):
 	active=true
 	clock=2.15 if kind=="gate" else (2.0 if kind=="tide" else 0.32)
 	if kind!="tide" and contains(g.pos):
-		g.hurt(g.boss_damage({"press":21,"gate":16,"half":22,"split":19}[kind]),g.current_boss())
+		g.hurt(g.boss_damage({"press":21,"gate":16,"half":22,"split":19}[kind]),g.current_boss(),kind)
 
 func wave_y():
 	return start_y+direction*(2.0-clock)*400.0
@@ -85,7 +85,7 @@ func update(g,dt,previous):
 		var after=g.pos.y-wave_y()
 		if absf(after)<=14 or before*after<=0:
 			struck=true
-			g.hurt(g.boss_damage(18),g.current_boss())
+			g.hurt(g.boss_damage(18),g.current_boss(),"tide")
 	if clock<=0: clear()
 
 func draw(g):

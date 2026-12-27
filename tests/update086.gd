@@ -71,7 +71,7 @@ func check():
 	# 7. Синергии: автоматическое включение на 5+5, уведомление и эффекты.
 	quiet(g); g.add_item_rank(1,5); g.add_item_rank(2,5)
 	assert(g.synergy_active("storm") and g.synergy_notice.name=="Ледяная молния" and g.synergy_notice_time>0.0)
-	assert(g.SYNERGIES.size()==4)
+	assert(g.SYNERGIES.size()==7)
 	g.weapons=[-1,-1]; g.gear=[0,5,5,0,0,0,0,0,0,0,0,0,0]; g.perks.clear(); g.zap=0.0; g.left=0; g.wave=7; g.spawn(0); g.mobs[0].p=g.pos+Vector2(240,0); var frost_target=g.mobs[0]
 	g.combat(0.01); assert(g.zap>0.0 and float(frost_target.get("frost_stun",0.0))>0.0)
 	g.queue_redraw(); await process_frame

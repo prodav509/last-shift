@@ -60,9 +60,10 @@ func check():
 	var rows=g.item_stat_rows(6)
 	assert(rows[0]["label"]=="Скорость движения" and is_equal_approx(rows[0]["base"],10.0) and is_equal_approx(rows[0]["current"],100.0) and is_equal_approx(rows[0]["gain"],90.0))
 	assert(g.stat_text(rows[0]["base"],rows[0]["unit"])=="+10 px/с" and g.stat_text(rows[0]["current"],rows[0]["unit"])=="+100 px/с")
-	g.gear[g.SHIELD]=5; g.perks["plating"]=2
+	g.gear[g.SHIELD]=5; g.perks["plating"]=2; g.perks["ward"]=1; g.perks["recharge"]=2
 	var sr=g.item_stat_rows(g.SHIELD)
-	assert(sr.size()==1 and is_equal_approx(sr[0]["base"],8.0) and is_equal_approx(sr[0]["current"],g.shield_max()) and sr[0]["gain"]>0)
+	assert(sr[1]["current"]==10 and sr[2]["current"]==4)
+	assert(sr.size()==3 and is_equal_approx(sr[0]["base"],8.0) and is_equal_approx(sr[0]["current"],g.shield_max()) and sr[0]["gain"]>0)
 	g.inventory_open=true; g.inventory_cursor=6; g.queue_redraw(); await process_frame
 	g.inventory_cursor=g.SHIELD; g.queue_redraw(); await process_frame
 	g.inventory_open=false

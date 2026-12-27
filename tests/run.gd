@@ -130,7 +130,7 @@ func check():
 	assert(found_item and g.note_time==0.0)
 	var card=g.loot_current.duplicate()
 	var item_rank=int(g.gear[card["id"]])
-	assert(card["name"]==g.LOOT[card["id"]] and card["color"]==[g.WHITE,g.WHITE,g.CYAN,Color("d89aff")][item_rank])
+	assert(card["name"]==g.LOOT[card["id"]] and card["color"]==[g.WHITE,g.WHITE,g.BLUE,g.RARITY_EPIC][item_rank])
 	assert(card["rarity"] in ["ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"] and card["badge"]=="Ур. %d"%item_rank)
 	assert(card["bonus"].begins_with("+") and card["bonus"].length()>5)
 	assert(is_equal_approx(g.LOOT_SHOW_TIME,3.0) and g.loot_feed.is_empty() and g.loot_elapsed==0.0)
@@ -140,7 +140,7 @@ func check():
 	assert(is_equal_approx(g.loot_alpha(),1.0))
 	g.queue_redraw()
 	await process_frame
-	var fixed_notice=Rect2(g.LOOT_CARD_X,g.LOOT_CARD_Y,g.LOOT_CARD_W,g.LOOT_CARD_H)
+	var fixed_notice=Rect2(g.LOOT_CARD_X,g.LOOT_CARD_Y,g.LOOT_CARD_W,g.LOOT_CARD_H+17*card["keys"].size())
 	assert(g.loot_card_rect()==fixed_notice and g.loot_card_rect().position.y==g.MODULE_NOTICE.position.y and not g.loot_card_rect().intersects(g.MODULE_NOTICE))
 	g.pos=Vector2(g.WORLD_W/2.0,100.0)
 	g.update_camera()
@@ -155,7 +155,7 @@ func check():
 	second["name"]="Вторая находка"
 	g.enqueue_loot(second)
 	assert(g.loot_current["name"]==card["name"] and g.loot_feed.size()==1)
-	g.update_loot(2.4)
+	g.update_loot(g.loot_duration()-0.6)
 	assert(g.loot_alpha()>0.0 and g.loot_alpha()<1.0 and g.loot_current["name"]==card["name"])
 	g.queue_redraw()
 	await process_frame
@@ -163,7 +163,7 @@ func check():
 	assert(g.loot_current["name"]=="Вторая находка" and g.loot_feed.is_empty() and g.loot_elapsed==0.0)
 	g.update_loot(0.24)
 	assert(is_equal_approx(g.loot_alpha(),1.0))
-	g.update_loot(3.0)
+	g.update_loot(g.loot_duration())
 	assert(g.loot_current.is_empty() and g.loot_alpha()==0.0 and g.note_time==0.0)
 	# У карточки оружия свой значок, редкость и изменение характеристик; все девять предметов дают текст бонусов.
 	var found_weapon=false
@@ -672,9 +672,14 @@ func check():
 		g.boxes=[g.pos]
 		var had_rail=g.rail_level>0
 		var mods_before=[g.gear[7],g.gear[8]]
+		var available=g.item_pool()
+		var purchases=g.opened
 		g.buy()
 		if g.pending_weapon>=0: g.resolve_weapon(2)
-		assert(g.opened==trial+1)
+		if g.opened==purchases:
+			assert(available.is_empty() and g.coins==g.price() and g.boxes.size()==1)
+		else:
+			assert(g.opened==purchases+1 and g.coins==0 and g.boxes.is_empty())
 		if not had_rail and g.rail_level==0:
 			assert(g.gear[7]==mods_before[0] and g.gear[8]==mods_before[1])
 	# После получения рельсотрона доступны оба эксклюзивных модуля.
@@ -848,10 +853,19 @@ func check():
 				var gap=away.length()
 				if gap>0.01 and gap<175.0: escape+=away/gap*(175.0-gap)
 			if escape.length()>0.01: move_dir=(move_dir+escape.normalized()*1.35).normalized()
+		if g.core_phase2_active():
+			var boundary=g.CORE_SAFE_RECT.grow(-16)
+			var next=g.pos+move_dir*22
+			if not boundary.has_point(next):
+				move_dir=g.pos.direction_to(next.clamp(boundary.position,boundary.end))
 		g.tick(0.033,move_dir)
 		if only_stragglers: stalled+=1
 		else: stalled=0
 		while not g.level_choices.is_empty():
+			if g.rerolls>0 and not g.level_choices.has(g.SHIELD) and not g.level_choices.has(g.CHOICE_WEAPON+g.hero):
+				var old_cards=g.level_choices.duplicate()
+				press(g,KEY_R)
+				for new_card in g.level_choices: assert(not old_cards.has(new_card))
 			var offer=g.level_choices.duplicate()
 			assert(offer.size()==3 and offer[0]!=offer[1] and offer[0]!=offer[2] and offer[1]!=offer[2])
 			# Подбираем защиту, оружие и контроль в полном забеге.
@@ -883,5 +897,5 @@ func check():
 	assert(g.level==1+picks)
 	print("boxes ",g.opened," coins ",g.coins," choices ",picks)
 	print("railgun level ",g.rail_level)
-	print(g.mode," kills ",g.kills," bosses ",bosses)
+	print(g.mode," kills ",g.kills," bosses ",bosses," ",g.death_cause)
 	quit(0 if g.mode=="won" and g.wave==20 and bosses==4 and g.kills>=904 and picks>0 else 1)

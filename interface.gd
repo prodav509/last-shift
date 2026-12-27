@@ -1,6 +1,6 @@
 extends RefCounted
 
-const TABS=["Боевые","Пассивные","Награды боссов","Модули"]
+const TABS=["Боевые","Пассивные","Экипировка","Модули"]
 const SYNC=Rect2(44,455,194,44)
 const EXIT=Rect2(514,455,202,44)
 const CLOSE=Rect2(728,455,188,44)
@@ -16,7 +16,7 @@ func reset():
 func entries(g):
 	var list=[]
 	if tab==2:
-		list=g.boss_trophies.duplicate()
+		list=[]
 		if g.back_item==g.BACKPACK_ID: list.append(g.BACKPACK_ID)
 		if g.vest_owned: list.append(g.VEST_ID)
 		if g.drone_owned: list.append(g.DRONE_ID)
@@ -25,6 +25,9 @@ func entries(g):
 	else:
 		for id in [g.COMBAT_ITEMS,[0,3,5,6],[],[7,8]][tab]:
 			if g.gear[id]>0: list.append(id)
+		if tab==1:
+			for id in ["plate","boots","sphere"]:
+				if id in g.boss_trophies: list.append(id)
 		if tab==3:
 			for part in g.workshop.part_count(g.hero):
 				if g.workshop.installed(g.hero,part): list.append([g.hero,part])
@@ -61,7 +64,7 @@ func title(g,id):
 	return g.BOSS_REWARD_INFO[id].name
 
 func color(g,id):
-	if id is int: return g.ITEM_COLORS[id]
+	if id is int: return g.item_color(id)
 	if id is Array: return g.workshop.COLORS[id[1]]
 	return g.BOSS_REWARD_INFO[id].color
 
@@ -94,16 +97,18 @@ func draw(g):
 	g.pause_button(EXIT,"Выйти в меню",g.GREY)
 	g.pause_button(CLOSE,"Закрыть",g.GOLD)
 	if g.inventory_synergy_open:
-		for i in 4:
+		for i in g.SYNERGIES.size():
 			var e=g.SYNERGIES[i]
-			var y=134+i*76
-			g.rect(44,y,872,70,PANEL)
-			icon(g,e.a,Vector2(76,y+35),40)
-			icon(g,e.b,Vector2(127,y+35),40)
-			g.label(172,y+27,e.name,18,g.CYAN)
-			g.label(172,y+51,e.desc,14,g.WHITE)
-			g.label(894,y+27,"Активна" if g.synergy_active(e.id) else "Оба предмета до ур. 5",14,g.GOLD,1)
-			g.label(894,y+51,"%s %d   +   %s %d"%[g.LOOT[e.a],g.gear[e.a],g.LOOT[e.b],g.gear[e.b]],13,g.GREY,1)
+			var y=134+i*44
+			var active=g.synergy_active(e.id)
+			g.rect(44,y,872,41,PANEL)
+			g.rect(44,y,3,41,g.CYAN if active else EDGE)
+			icon(g,e.a,Vector2(70,y+20),31)
+			icon(g,e.b,Vector2(107,y+20),31)
+			g.label(137,y+17,e.name,15,g.CYAN if active else g.WHITE)
+			fit(g,Vector2(137,y+34),e.desc,457,13,g.GREY)
+			g.label(902,y+17,"Активна" if active else "Нужен ур. 5 обоих предметов",13,g.CYAN if active else g.GOLD,1)
+			g.label(902,y+34,"%s %d   +   %s %d"%[g.LOOT[e.a],g.gear[e.a],g.LOOT[e.b],g.gear[e.b]],12,g.GREY,1)
 		return
 	var list=entries(g)
 	if list.is_empty():
@@ -117,7 +122,7 @@ func draw(g):
 		var y=r.position.y
 		g.draw_rect(r,EDGE if index==i else PANEL)
 		var c=color(g,id)
-		g.draw_rect(r,c if index==i or c==g.BLUE else EDGE,false,1)
+		g.draw_rect(r,c if index==i or c in [g.BLUE,g.RARITY_EPIC] else EDGE,false,1)
 		if index==i: g.rect(44,y,4,40,c)
 		icon(g,id,Vector2(71,y+20),33)
 		fit(g,Vector2(98,y+25),title(g,id),193 if id is int else 240,15,g.WHITE)
@@ -131,6 +136,7 @@ func draw(g):
 	if selected is String:
 		var info=g.BOSS_REWARD_INFO[selected]
 		g.label(472,211,"Редкая награда босса" if info.color==g.BLUE else "Эпическая награда босса",16,col)
+		g.label(396,394,"В коллекции профиля" if selected in [g.CORE_ID,"reactor"] else ("Активно до конца смены" if tab==1 else "Экипировано"),15,g.CYAN)
 		fit(g,Vector2(396,271),info.bonus,498,17,g.WHITE)
 		if selected in ["sphere","boots"]:
 			var cd=g.kit.sphere_cd if selected=="sphere" else g.kit.boots_cd
@@ -139,19 +145,19 @@ func draw(g):
 		g.label(472,211,g.WEAPONS[selected[0]],16,col)
 		g.label(396,271,g.workshop.EFFECT[selected[1]],20,g.WHITE)
 	else:
-		g.label(472,211,"Уровень %d / 20"%g.gear[selected],16,col)
+		g.label(472,211,["","Обычный","Редкий","Эпический"][g.rarities[selected]]+"  ·  %d/20"%g.gear[selected],15,col)
 		if selected==g.SHIELD: g.label(892,211,"Заряд %d / %d"%[ceil(g.shield),g.shield_max()],15,col,1)
 		if selected in [7,8] and g.rail_level==0: g.label(892,211,"Нет рельсотрона",14,g.GREY,1)
 		fit(g,Vector2(392,250),g.DESC[selected],500,15,g.WHITE)
 		g.label(392,284,"ХАРАКТЕРИСТИКА",12,g.GREY)
 		g.label(753,284,"СЕЙЧАС",12,g.CYAN,1)
 		g.label(892,284,"ПРИРОСТ",12,g.GREY,1)
-		var y=310
+		var y=303
 		for stat in g.item_stat_rows(selected):
 			g.label(392,y,stat.label,14,g.WHITE)
 			g.label(753,y,g.stat_text(stat.current,stat.unit),15,g.CYAN,1)
 			g.label(892,y,g.stat_gain_text(stat),14,g.GREY,1)
-			y+=24
+			y+=22
 
 func blocked(g,r):
 	var area=r.grow(24)
@@ -174,13 +180,65 @@ func toast(g,r,d,fade):
 	fit(g,p+Vector2(66,17),d.name,r.size.x-73,14,Color(g.WHITE,fade))
 	fit(g,p+Vector2(66,34),d.badge,r.size.x-73,12,Color(c,fade))
 
+	if d.type in ["unique","backpack"]:
+		var lines=g.wrap_text(d.bonus,r.size.x-22,13)
+		for j in lines.size(): fit(g,p+Vector2(12,51+j*17),lines[j],r.size.x-22,13,Color(g.WHITE,fade))
+	for i in d.get("keys",[]).size():
+		fit(g,p+Vector2(12,51+17*i),g.BONUS_LABELS[d["keys"][i]],r.size.x-22,13,Color(g.WHITE,fade))
+
+# Портреты для плашек. Палитра привязана к волне.
+const FACES={
+	5:["...111111111...","..123444444321.",".1223333333321.","012222222222210","055555555555550","066000000000660","015775000577510","011550222055110","012223444322210",".0113212123110.","..01321212310..",".2201222221022.","235501111105532","155550000055551"],
+	10:["4.....555.....4","34...57775...43","234.5222225.432","123422333224321",".1234333334321.","..12344444321..","..01222222210..","..05570007550..",".1200550550021.",".1230211120321.","121132555231121","550122222221055","551002333200155","652110000011256"],
+	15:[".......7.......","......575......",".....55755.....","....5656565....","...562333265...","..56210001265..",".5621570751265.",".5610057500165.","561000050000165","560650000056065","6.56765056765.6","..56567576565..",".56..56565..65.","56....575....65"],
+	20:[".....34443.....","...331555133...","..31065556013..",".3105000005013.",".3050077700503.","316007555700613","455075747570554","455075444570554","455075747570554","316007555700613",".3050077700503.",".3105000005013.","..31065556013..","...331555133...",".....34443....."]
+}
+
+func arrival(g,m):
+	var u=clampf(1-g.intro/g.ARRIVAL,0,1)
+	var p=m.p
+	var c={5:g.RED,10:g.GOLD,15:g.RARITY_EPIC,20:g.CYAN}[g.wave]
+	var k=smoothstep(0,0.82,u)
+	var center=(p-g.cam)*g.ZOOM
+	var zoom=1.0
+	var offset=Vector2.ZERO
+	g.draw_arc(p,55,0,TAU,64,Color(c,0.32),2)
+	g.draw_arc(p,55,-PI/2,-PI/2+TAU*u,64,c,3)
+	match g.wave:
+		5:
+			offset=Vector2(-30,12)*(1-k)
+			g.draw_circle(p,52,Color(g.DARK,0.85*(1-u)))
+		10:
+			offset.y=-320*(1-minf(1,pow(u/0.49,2)))
+			if u>0.49:
+				var a=(u-0.49)/0.51
+				g.draw_arc(p,32+128*a,0,TAU,64,Color(c,1-a),6*(1-a)+1)
+				for j in 14:
+					var v=Vector2.RIGHT.rotated(TAU*j/14)
+					g.draw_line(p+v*(40+a*55),p+v*(45+a*77),Color(c,1-a),3)
+		15:
+			zoom=0.1+0.9*k
+			for i in 22:
+				var q=p+Vector2.RIGHT.rotated(i*2.39+u*5)*(18+(1-k)*(75+i*2))
+				g.draw_circle(q,2+i%3,Color(c,1-u))
+		20:
+			zoom=0.24+0.76*k
+			for i in 6:
+				var a=i*TAU/6+u*3
+				g.draw_arc(p,85-39*k,a,a+0.78,12,Color(c,1-u),4)
+	var copy=m.duplicate()
+	copy.p=Vector2.ZERO
+	g.draw_set_transform(center+offset*g.ZOOM,0,Vector2.ONE*g.ZOOM*zoom)
+	g.boss_sprite(copy,true)
+	g.draw_set_transform(-g.cam*g.ZOOM,0,Vector2.ONE*g.ZOOM)
+	if g.wave==5: g.draw_circle(p+offset,56,Color(g.DARK,1-k))
+	if g.wave==20: g.draw_circle(p,20,Color(c,k*(1-u)))
+
 func intro(g):
 	if g.mobs.is_empty(): return
-	var m=g.mobs[0].duplicate()
-	m.p=Vector2.ZERO
 	var t=g.INTRO_SECONDS-g.intro
-	var k=smoothstep(0,0.55,t)
-	var a=smoothstep(0,0.22,t)*smoothstep(0,0.32,g.intro)
+	var k=smoothstep(0,0.34,t)
+	var a=smoothstep(0,0.14,t)*smoothstep(0,0.2,g.intro-g.ARRIVAL)
 	var c={5:g.RED,10:g.GOLD,15:g.RARITY_EPIC,20:g.CYAN}[g.wave]
 	g.rect(0,0,960,540,Color("030c19",0.85*a))
 	g.rect(0,149,960,242,Color("0c2032",a))
@@ -204,9 +262,9 @@ func intro(g):
 			angle=(1-k)*PI
 			zoom*=k+0.07*sin(8*t)
 			for i in 3: g.draw_arc(p,80+i*15,t*i,t*i+4.4,64,Color(c,0.58*a),3)
-	g.draw_set_transform(p,angle,Vector2.ONE*zoom*minf(1,g.intro*4))
-	g.boss_sprite(m,true)
+	g.draw_set_transform(p,angle,Vector2.ONE*zoom)
+	g.equipment_pixels(Vector2.ZERO,5.6,FACES[g.wave],c,a)
 	g.draw_set_transform(Vector2.ZERO)
 	g.label(448,235,"ВОЛНА   %02d   /   20"%g.wave,21,Color(c,a))
 	g.label(448+60*(1-k),296,g.BOSS_NAMES[g.wave],44,Color(g.WHITE,a))
-	g.rect(448,323,380*t/g.INTRO_SECONDS,3,Color(c,a))
+	g.rect(448,323,380*t/(g.INTRO_SECONDS-g.ARRIVAL),3,Color(c,a))
