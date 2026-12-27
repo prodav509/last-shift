@@ -52,7 +52,8 @@ func activate(g):
 		var m=g.mobs.back()
 		g.promote(m)
 		m.trial=true
-		m.max*=1.45
+		m.max*=1.6
+		m.damage_mult=1.30
 		m.life=m.max
 		for j in 18:
 			var p=center+Vector2.RIGHT.rotated(i*TAU/3+0.35*j)*178
@@ -109,8 +110,9 @@ func draw(g):
 		g.equipment_pixels(p,2.7,g.EMERGENCY_ART,g.CYAN,1)
 		g.label(p.x,p.y-30,"БЕСПЛАТНО",12,g.CYAN,0.5)
 	for d in ground:
-		g.glow(d.p,32,g.CYAN)
-		g.kit.icon(g,d.id,d.p,2.8)
+		var glow_color=g.CYAN if d.id=="battery" else Color("7de08a")
+		g.glow(d.p,32,glow_color)
+		g.kit.consumable_icon(g,d.id,d.p,2.8)
 	if totem!=null:
 		var c=g.RARITY_EPIC
 		g.draw_arc(totem,34+sin(g.clock*4)*3,0,TAU,32,c,1.5)

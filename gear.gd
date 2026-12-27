@@ -36,6 +36,37 @@ func icon(g,id,p,s=1.0,fade=1.0):
 	var color=g.ITEM_COLORS[id] if id is int else (Color("fe8863") if id=="reactor" else Color("50cbff"))
 	g.equipment_pixels(p,s,ART[id],color,fade)
 
+func consumable_icon(g,id,p,s=1.0):
+	if id=="medbox":
+		var w=12.0*s
+		var h=8.5*s
+		var tl=p-Vector2(w,h)*0.5
+		g.draw_rect(Rect2(tl+Vector2(0.4*s,0.7*s),Vector2(w,h)),Color("#050b12"),true)
+		g.draw_rect(Rect2(tl,Vector2(w,h)),Color("#0b1622"),true)
+		g.draw_rect(Rect2(tl+Vector2(0.5*s,0.5*s),Vector2(w-s,h-s)),Color("#f4f8fb"),true)
+		g.draw_rect(Rect2(p+Vector2(-1.6*s,tl.y-1.1*s),Vector2(3.2*s,1.5*s)),Color("#cdd8e0"),true)
+		g.draw_rect(Rect2(p+Vector2(-0.62*s,-2.3*s),Vector2(1.24*s,4.6*s)),Color("#e23c3c"),true)
+		g.draw_rect(Rect2(p+Vector2(-2.3*s,-0.62*s),Vector2(4.6*s,1.24*s)),Color("#e23c3c"),true)
+		g.draw_rect(Rect2(p+Vector2(-0.34*s,-2.1*s),Vector2(0.68*s,4.2*s)),Color("#a82626"),true)
+		g.draw_rect(Rect2(p+Vector2(-2.1*s,-0.34*s),Vector2(4.2*s,0.68*s)),Color("#a82626"),true)
+	elif id=="battery":
+		var w=10.0*s
+		var h=7.0*s
+		var tl=p-Vector2(w,h)*0.5
+		g.draw_rect(Rect2(tl+Vector2(0.4*s,0.7*s),Vector2(w,h)),Color("#050b12"),true)
+		g.draw_rect(Rect2(tl,Vector2(w,h)),Color("#0b1622"),true)
+		g.draw_rect(Rect2(tl+Vector2(0.5*s,0.5*s),Vector2(w-s,h-s)),Color("#243a4d"),true)
+		g.draw_rect(Rect2(p+Vector2(-0.5*s,tl.y-1.1*s),Vector2(1.0*s,1.6*s)),Color("#cdd8e0"),true)
+		g.draw_rect(Rect2(p+Vector2(-1.1*s,tl.y+h-0.6*s),Vector2(2.2*s,0.7*s)),Color("#cdd8e0"),true)
+		var bars=4
+		for i in bars:
+			var bw=(w-2.4*s)/bars
+			var bx=tl.x+1.0*s+i*(bw+0.4*s)
+			var bh=1.6*s+1.2*s*i/(maxf(1,bars-1))
+			g.draw_rect(Rect2(bx,p.y-bh*0.5,bw-0.4*s,bh),Color("#57d47c"),true)
+			g.draw_rect(Rect2(bx,p.y-bh*0.5,bw-0.4*s,0.35*s),Color("#a6f0bd"),true)
+		g.draw_rect(Rect2(p+Vector2(-1.2*s,-1.5*s),Vector2(2.4*s,3.0*s)),Color("#57d47c",0.35),false,0.6*s)
+
 func pulse_damage(g): return 12+7*g.gear[10]+8*g.bonus("pulse")
 func pulse_radius(g): return 175+12*g.bonus("wave_radius")
 func pulse_period(g): return 2.1/(1+0.1*g.bonus("pulse_rate"))

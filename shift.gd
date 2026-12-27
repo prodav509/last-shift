@@ -1500,7 +1500,7 @@ func spawn(kind):
 	var p = Vector2(randf_range(24,WORLD_W-24),[75,WORLD_H-70].pick_random())
 	if randf()<0.5: p = Vector2([24,WORLD_W-24].pick_random(),randf_range(75,WORLD_H-70))
 	if p.distance_to(pos)<240: p=Vector2(WORLD_W,WORLD_H)-p
-	var life = [19,13,56,410,BRUTE_BASE_HP][kind]*wave_health_scale(wave)
+	var life = [20,14,60,410,BRUTE_BASE_HP][kind]*wave_health_scale(wave)
 	if kind==3: life*=1.14*{5:1.55,10:1.65,15:1.60,20:1.55}.get(wave,1.5)*BOSS_HEALTH_BUFF.get(wave,1.0)
 	var delay = SHOOT_FIRST if kind==2 else (BRUTE_FIRST if kind==4 else (2.25 if kind==3 else 2.5))
 	var armored=kind in [0,1,2] and wave>=ARMOR_FROM_WAVE and int(p.x*0.37+p.y*0.71+wave*17.0)%4==0
@@ -1860,9 +1860,12 @@ func mob_bullet_damage(w=0):
 	if w<=0: w=wave
 	return BULLET_DAMAGE+int(max(0,w-10)*0.15)+mob_pressure_damage(w)
 
+func danger_mult(m):
+	return float(m.get("damage_mult",1.0))
+
 func mob_contact_damage(kind):
 	if kind==5: return energy_damage()
-	var base=[12,9,20,26,18][kind]
+	var base=[13,10,21,26,18][kind]
 	if kind==3: return boss_damage(base)+threat()
 	var pressure=mob_pressure_damage(wave) if kind!=4 else 0
 	return base+threat()+late_mob_damage()+pressure
@@ -1918,7 +1921,7 @@ func mob_move(m,dt,v):
 		elif kind==1 and m.lunge>0 and not m.get("split",false):
 			m.split=true
 			for sign_dir in [-1,1]:
-				bullets.append({"owner":m,"p":m.p,"v":perp*sign_dir*150,"life":1.4,"damage":mob_bullet_damage()})
+				bullets.append({"owner":m,"p":m.p,"v":perp*sign_dir*150,"life":1.4,"damage":mob_bullet_damage()*danger_mult(m)})
 		elif kind==1 and m.lunge<=0: m.split=false
 	var step=v*dt
 	if kind==0:
@@ -1978,10 +1981,10 @@ func fire_bullet(m):
 	var dir=from.direction_to(shooter_aim(m))
 	m.erase("locked")
 	if dir==Vector2.ZERO: dir=Vector2.RIGHT
-	bullets.append({"owner":m,"p":from,"v":dir*BULLET_SPEED,"life":BULLET_LIFE,"damage":mob_bullet_damage()})
+	bullets.append({"owner":m,"p":from,"v":dir*BULLET_SPEED,"life":BULLET_LIFE,"damage":mob_bullet_damage()*danger_mult(m)})
 	if m.get("elite",false):
 		for a in [-0.28,0.28]:
-			bullets.append({"owner":m,"p":from,"v":dir.rotated(a)*BULLET_SPEED,"life":BULLET_LIFE,"damage":mob_bullet_damage()})
+			bullets.append({"owner":m,"p":from,"v":dir.rotated(a)*BULLET_SPEED,"life":BULLET_LIFE,"damage":mob_bullet_damage()*danger_mult(m)})
 	effects.append([from,from+dir*16,Color("ff8fc7"),0.12])
 
 const BASE_PACE=1.032
@@ -2736,7 +2739,7 @@ func tick(dt,direction):
 		m["frame_vel"]=(m.p-before_mob_move)/maxf(dt,0.0001)
 		if m.kind==3 and wave==20 and m.get("transition",0)>0: continue
 		if pos.distance_to(m.p)<(boss_radius(m) if m.kind==3 else [19,17,25,34,32,22][m.kind]):
-			hurt(mob_contact_damage(m.kind)*(0.9 if hero==1 else 1.0),m,"dive" if m.kind==1 and m.get("lunge",0)>0 else "contact")
+			hurt(mob_contact_damage(m.kind)*danger_mult(m)*(0.9 if hero==1 else 1.0),m,"dive" if m.kind==1 and m.get("lunge",0)>0 else "contact")
 			if mode!="run": return
 	update_core_hazard(dt)
 	if mode!="run": return
@@ -3302,10 +3305,8 @@ func draw_armor_overlay(p,k):
 
 func draw_saw(center,angle):
 	if synergy_active("whirl"):
-		for j in 3:
-			var a=angle+j*TAU/3
-			for i in 8:
-				draw_arc(center,14+i*0.9,a+i*0.21,a+(i+1)*0.21,4,Color("b8edff",0.48-i*0.052),2.6-i*0.22,true)
+		draw_arc(center,15.0,angle,angle+PI*1.35,14,Color("ffd166",0.40),1.4,true)
+		draw_arc(center,17.0,angle,angle+PI*1.1,10,Color("fff0ad",0.22),1.0,true)
 	var rim=PackedVector2Array()
 	for i in 10:
 		var axis=Vector2.RIGHT.rotated(angle+i*TAU/10)
@@ -3521,7 +3522,16 @@ func arena_world():
 	if gear[4]:
 		draw_arc(pos,saw_radius(),0,TAU,64,GREY,1)
 		for i in saw_count():
-			var blade=pos+Vector2.RIGHT.rotated(saw_angle+i*TAU/saw_count())*saw_radius()
+			var orbit=saw_angle+i*TAU/saw_count()
+			var blade=pos+Vector2.RIGHT.rotated(orbit)*saw_radius()
+			# Короткий чистый шлейф вдоль орбиты: след позади пилы, не перекрывающий зубы.
+			var trail=0.40
+			var steps=6
+			for k in steps:
+				var a0=orbit-trail*(k+1)/steps
+				var a1=orbit-trail*k/steps
+				var alpha=0.30*(1.0-k/float(steps))
+				draw_arc(pos,saw_radius(),a1,a0,3,Color("8fd7f2",alpha),1.5,true)
 			draw_saw(blade,saw_angle*2.4)
 	if vest_owned and vest_time>0.0:
 		var age=VEST_DURATION-vest_time
@@ -4216,7 +4226,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.9.4",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.9.5",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)
