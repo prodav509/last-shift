@@ -27,6 +27,7 @@ func check():
 	g.coins=0
 	g.pos=g.boxes.front()
 	g.buy()
+	if g.crate_rank>0: g.choose_item(0)
 	assert(g.price()==7 and g.boxes.size()==4)
 	g.coins=1000
 	for i in 3:
@@ -35,6 +36,7 @@ func check():
 		assert(g.price()==[7,15,23][i] and typeof(g.price())==TYPE_INT)
 		g.pos=g.boxes[0]
 		g.buy()
+		if g.crate_rank>0: g.choose_item(0)
 		if g.pending_weapon>=0: g.resolve_weapon(2)
 		assert(g.price()==[15,23,31][i])
 	assert(g.coins==955 and g.price()==31)
@@ -268,6 +270,7 @@ func check():
 		g.coins=g.price()
 		g.boxes=[g.pos]
 		g.buy()
+		if g.crate_rank>0: g.choose_item(0)
 		assert(g.coins==0 and g.opened==i+1)
 		if g.pending_weapon>=0: g.resolve_weapon(2)
 	print("0.7 OK")

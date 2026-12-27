@@ -116,9 +116,16 @@ func draw(g):
 	for fx in waves:
 		var alpha=fx.t/0.32
 		g.draw_arc(fx.p,fx.r*(1-alpha*alpha),0,TAU,56,Color(fx.color,alpha),4)
-	if boots>0:
-		for i in 5:
-			var p=g.pos+Vector2(0,16)-g.player_vel*0.025*i
-			g.draw_line(p-Vector2(6,0),p+Vector2(6,0),Color(g.CYAN,0.8-0.15*i),2)
-	if "sphere" in g.boss_trophies and sphere_cd<=0:
-		g.draw_arc(g.pos,23,g.anim_time*2,g.anim_time*2+1.5,20,Color(g.BLUE,0.85),2)
+
+func draw_sphere(g,core,barrel):
+	# Сфера держится у бедра, внутри орбит спутников.
+	var dir=Vector2(-1,0.84+0.12*sin(g.anim_time*3)).normalized()
+	var p=g.pos+dir*27
+	if g.core_unlocked: p-=dir*7*(1-smoothstep(12,23,p.distance_to(core)))
+	if g.drone_owned: p-=dir*3*(1-smoothstep(15,23,p.distance_to(g.flying_drone())))
+	var clearance=1-smoothstep(6,18,p.distance_to(barrel))
+	p+=Vector2(-5,9)*clearance
+	var ready=sphere_cd<=0
+	if ready: g.glow(p,15,g.BLUE)
+	g.equipment_pixels(p,1,["...000...","..03530..",".0455520.","035577560","055775560","035555620",".0266620.","..02220..","...000..."],g.BLUE if ready else g.GREY,1 if ready else 0.62)
+	if not ready: g.draw_arc(p,6,-PI/2,-PI/2+TAU*(1-sphere_cd/20.0),24,g.BLUE,1)

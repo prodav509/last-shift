@@ -120,6 +120,7 @@ func check():
 		var wallet=g.coins
 		var before=g.opened
 		g.buy()
+		if g.crate_rank>0: g.choose_item(0)
 		if g.boxes.is_empty():
 			assert(g.price()==price+8 and g.opened==before+1 and g.coins==wallet-price)
 			success=true
@@ -201,6 +202,8 @@ func check():
 		for i in 5:
 			assert(is_equal_approx(g.energy_damage(),dmg*(1+i*0.05)))
 			g.hit(g.mobs[0],100000)
+			g.update_accident(0.5)
+			assert(is_equal_approx(g.spirit_light,i*0.2+0.1))
 			g.update_accident(0.5)
 			assert(is_equal_approx(g.spirit_light,(i+1)*0.2))
 		assert(g.accident_stage==3)

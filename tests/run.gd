@@ -78,6 +78,7 @@ func check():
 	seed(1234)
 	g.pos=g.boxes[0]
 	g.buy()
+	if g.crate_rank>0: g.choose_item(0)
 	assert(g.coins==0 and g.boxes.size()==3)
 	assert(g.opened==1 and (g.owned_items()==1 or g.weapons[1]>=0 or g.pending_weapon>=0))
 	if g.pending_weapon>=0: g.resolve_weapon(2)
@@ -98,6 +99,7 @@ func check():
 	g.coins=6
 	g.boxes=[g.pos]
 	g.buy()
+	if g.crate_rank>0: g.choose_item(0)
 	assert(g.opened==0 and g.price()==7 and g.boxes.size()==1 and g.coins==6)
 	g.coins=1000
 	var prices=[7,15,23,31,39,47,55]
@@ -106,6 +108,7 @@ func check():
 		var before_coins=g.coins
 		assert(g.price()==prices[i] and typeof(g.price())==TYPE_INT and g.money(g.price())==str(prices[i]))
 		g.buy()
+		if g.crate_rank>0: g.choose_item(0)
 		assert(g.opened==i+1 and g.coins==before_coins-prices[i])
 		if g.pending_weapon>=0: g.resolve_weapon(2)
 		for row in g.boxes: assert(g.money(g.price())==str(g.price()) and not g.money(g.price()).contains(","))
@@ -123,6 +126,7 @@ func check():
 		g.pos=g.boxes[0]
 		seed(trial_seed)
 		g.buy()
+		if g.crate_rank>0: g.choose_item(0)
 		if g.pending_weapon>=0: g.resolve_weapon(g.weapons.find(g.pending_weapon))
 		if not g.loot_current.is_empty() and g.loot_current["type"]=="item":
 			found_item=true
@@ -176,6 +180,7 @@ func check():
 		g.pos=g.boxes[0]
 		seed(trial_seed)
 		g.buy()
+		if g.crate_rank>0: g.choose_item(0)
 		if g.pending_weapon>=0: g.resolve_weapon(g.weapons.find(g.pending_weapon))
 		if not g.loot_current.is_empty() and g.loot_current["type"]=="weapon":
 			found_weapon=true
@@ -675,6 +680,7 @@ func check():
 		var available=g.item_pool()
 		var purchases=g.opened
 		g.buy()
+		if g.crate_rank>0: g.choose_item(0)
 		if g.pending_weapon>=0: g.resolve_weapon(2)
 		if g.opened==purchases:
 			assert(available.is_empty() and g.coins==g.price() and g.boxes.size()==1)
@@ -844,6 +850,7 @@ func check():
 				if g.pos.distance_to(drop[0])<g.pos.distance_to(loot_target): loot_target=drop[0]
 			goal=loot_target
 		if g.nearby()!=null and g.coins>=g.price(): g.buy()
+		if g.crate_rank>0: g.choose_item(0)
 		if g.pending_weapon>=0: g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
 		var move_dir=g.pos.direction_to(goal)
 		if g.hp<g.cap*0.48:

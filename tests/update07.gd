@@ -43,6 +43,7 @@ func check():
 	g.boxes=[g.pos]
 	g.coins=0
 	g.buy()
+	if g.crate_rank>0: g.choose_item(0)
 	assert(w.owned[0]==0 and g.opened==0)
 	# Находим воспроизводимый бросок, не меняя генератор обычного лута.
 	for n in 1000:
@@ -53,6 +54,7 @@ func check():
 	g.wave=5
 	g.coins=7
 	g.buy()
+	if g.crate_rank>0: g.choose_item(0)
 	assert(g.opened==1 and w.count_parts(0)==1 and w.rewards.size()==1)
 	assert(g.pending_weapon>=0 or not g.loot_current.is_empty() or g.weapons[1]>=0)
 	assert(w.active[0]==0)
@@ -78,6 +80,7 @@ func check():
 			g.boxes=[g.pos]
 			g.coins=100
 			g.buy()
+			if g.crate_rank>0: g.choose_item(0)
 		elif id==1:
 			g.kills=199
 			g.spawn(0)

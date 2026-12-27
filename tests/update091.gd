@@ -75,7 +75,9 @@ func check():
 	assert(kept==g.level_choices)
 	for i in 3:
 		var banned=g.level_choices[1]
-		click(g.ban_rect(1))
+		click(g.choice_action_rect(0))
+		assert(g.excluding and g.bans==3-i)
+		click(g.choice_rect(1))
 		assert(g.bans==2-i and banned in g.excluded)
 		for j in 50: assert(banned not in g.roll_choices())
 	click(g.choice_action_rect(2))

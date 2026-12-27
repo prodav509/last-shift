@@ -83,6 +83,7 @@ func check():
 		g.coins=g.price()
 		g.boxes=[g.pos]
 		g.buy()
+		if g.crate_rank>0: g.choose_item(0)
 		if g.pending_weapon>=0: g.resolve_weapon(2)
 		if g.shield>0: break
 	assert(g.shield>0 and g.shield==g.shield_max())

@@ -44,6 +44,7 @@ func check():
 	# Несколько ящиков не поднимают уровень выше 20.
 	for i in 40:
 		g.coins=g.price(); g.boxes=[g.pos]; g.buy()
+		if g.crate_rank>0: g.choose_item(0)
 		if g.pending_weapon>=0: g.resolve_weapon(2)
 		assert(g.gear[6]<=20)
 	assert(g.gear[6]==20)

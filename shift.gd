@@ -116,6 +116,9 @@ var rarities=[]
 var excluded=[]
 var bans=3
 var rerolls=3
+var excluding=false
+var crate_rank=0
+const CRATE_CARD=Rect2(208,112,544,304)
 var death_cause=""
 var death_amount=0.0
 var wave_total=0
@@ -123,6 +126,7 @@ var wave_remaining=0
 var wave_kills=0
 var spirits_down=0
 var spirit_light=0.0
+var spirit_range=0.0
 var synergy_queue=[]
 const SHIELD_RECHARGE_DELAY=5.0
 const SHIELD_REFILL_TIME=25.0
@@ -461,11 +465,11 @@ func draw_synergy_notice():
 	d.merge({"type":"sync","color":CYAN,"badge":"Синергия активна"})
 	ui.toast(self,SYNERGY_NOTICE,d,minf(1,synergy_notice_time/0.35))
 
-func roll_bonus(item,crate=false):
+func roll_bonus(item,crate=false,pending_rank=0):
 	var pool=BONUS_POOLS[item].duplicate()
 	if crate: pool.append_array(CRATE_EXTRA.get(item,[]))
-	if item==REFLECT and kit.ratio(self)+(0.0 if crate else 0.03)+0.08>0.95001: pool.erase("mirror")
-	if item==2 and coil_targets(0 if crate else 1)>=10: pool.erase("links")
+	if item==REFLECT and kit.ratio(self)+0.03*(pending_rank if crate else 1)+0.08>0.95001: pool.erase("mirror")
+	if item==2 and coil_targets(pending_rank if crate else 1)>=10: pool.erase("links")
 	if saw_radius()>=100: pool.erase("orbit")
 	if bonus("blade")>=MAX_SAWS-1: pool.erase("blade")
 	if bonus("slow")>=10: pool.erase("slow")
@@ -611,6 +615,8 @@ func start():
 	excluded.clear()
 	bans=3
 	rerolls=3
+	excluding=false
+	crate_rank=0
 	death_cause=""
 	death_amount=0
 	kit.reset()
@@ -618,6 +624,7 @@ func start():
 	ui.reset()
 	intro=0
 	spirit_light=0
+	spirit_range=0
 	spirits_down=0
 	synergy_queue.clear()
 	shield=0.0
@@ -779,6 +786,7 @@ func begin_wave():
 		accident_planned_wave=-1
 		spirits_down=0
 		spirit_light=0
+		spirit_range=0
 		accident_stage=1
 		accident_timer=ACCIDENT_WARNING
 		accident_alarm_cd=0.0
@@ -994,7 +1002,7 @@ func open_workshop():
 func _input(e):
 	if e is InputEventMouseMotion and not level_choices.is_empty():
 		for i in level_choices.size():
-			if LEVEL_CARDS[i].has_point(e.position): choice_cursor=i
+			if choice_rect(i).has_point(e.position): choice_cursor=i
 	if mode=="workshop":
 		workshop.input(self,e)
 		return
@@ -1073,12 +1081,8 @@ func _input(e):
 				if choice_action_rect(i).has_point(e.position):
 					choice_action(i)
 					return
-			for i in LEVEL_CARDS.size():
-				if LEVEL_CARDS[i].has_point(e.position):
-					if i<level_choices.size() and ban_rect(i).has_point(e.position):
-						choice_cursor=i
-						choice_action(0)
-						return
+			for i in level_choices.size():
+				if choice_rect(i).has_point(e.position):
 					choose_item(i)
 					break
 		elif mode=="pause" and not inventory_open:
@@ -1225,14 +1229,26 @@ func buy():
 		offer_weapon(id)
 		return
 	var roll=randf()
-	give_item(pool.pick_random(),3 if roll<0.08 else (2 if roll<0.36 else 1),true)
+	var item=pool.pick_random()
+	var rank=3 if roll<0.08 else (2 if roll<0.36 else 1)
+	if is_combat_item(item) and gear[item]==0:
+		offer_crate(item,rank)
+	else:
+		give_item(item,rank,true)
 
-func give_item(item,rank,crate=false):
+func offer_crate(item,rank):
+	crate_rank=rank
+	level_choices=[item]
+	choice_cursor=0
+	offers=[roll_bonus(item,true,rank)]
+	sound(3)
+
+func give_item(item,rank,crate=false,preview=null):
 	var before=gear[item]
 	var actual=add_item_rank(item,rank)
 	if actual==0: return
 	rarities[item]=maxi(rarities[item],rank)
-	var keys=roll_bonus(item,true) if crate else []
+	var keys=preview if preview!=null else (roll_bonus(item,true) if crate else [])
 	apply_bonuses(keys)
 	enqueue_loot({
 		"type":"item","id":item,"name":LOOT[item],"color":item_color(item),"keys":keys,
@@ -1242,27 +1258,38 @@ func give_item(item,rank,crate=false):
 	})
 	sound(4)
 
-func ban_rect(i):
-	return Rect2(LEVEL_CARDS[i].position+Vector2(216,10),Vector2(38,32))
+func choice_rect(i):
+	return CRATE_CARD if crate_rank>0 else LEVEL_CARDS[i]
+
+func finish_crate():
+	level_choices.clear()
+	offers.clear()
+	crate_rank=0
+	choice_cursor=0
+	excluding=false
+	open_level_choice()
+
+func crate_alternatives():
+	return COMBAT_ITEMS.filter(func(i): return gear[i]==0 and i not in level_choices and can_offer_item(i))
 
 func choice_action_rect(i):
 	return Rect2(66+282*i,438,264,44)
 
 func choice_action(action):
 	if level_choices.is_empty(): return
-	if action==0 and bans>0:
-		bans-=1
-		excluded.append(level_choices[choice_cursor])
-		var replacements=roll_choices(-1.0,level_choices)
-		if replacements.is_empty():
-			level_choices.remove_at(choice_cursor)
-			offers.remove_at(choice_cursor)
-			choice_cursor=maxi(0,mini(choice_cursor,level_choices.size()-1))
-		else:
-			var id=replacements.pick_random()
-			level_choices[choice_cursor]=id
-			offers[choice_cursor]=[] if id>=CHOICE_WEAPON else roll_bonus(id)
-	elif action==1 and rerolls>0:
+	if action==0:
+		if bans>0: excluding=not excluding
+		return
+	if excluding: return
+	if crate_rank>0:
+		if action==2: finish_crate()
+		elif action==1 and rerolls>0:
+			var pool=crate_alternatives()
+			if pool.is_empty(): return
+			rerolls-=1
+			offer_crate(pool.pick_random(),crate_rank)
+		return
+	if action==1 and rerolls>0:
 		var fresh=roll_choices(-1.0,level_choices)
 		if fresh.is_empty(): return
 		rerolls-=1
@@ -1277,7 +1304,30 @@ func choice_action(action):
 	else: return
 	if level_choices.is_empty(): open_level_choice()
 
+func exclude_choice(i):
+	if bans<=0: return
+	excluding=false
+	bans-=1
+	excluded.append(level_choices[i])
+	if crate_rank>0:
+		finish_crate()
+		return
+	var replacements=roll_choices(-1.0,level_choices)
+	if replacements.is_empty():
+		level_choices.remove_at(i)
+		offers.remove_at(i)
+		choice_cursor=maxi(0,mini(i,level_choices.size()-1))
+		if level_choices.is_empty(): open_level_choice()
+	else:
+		var id=replacements.pick_random()
+		level_choices[i]=id
+		offers[i]=[] if id>=CHOICE_WEAPON else roll_bonus(id)
+		choice_cursor=i
+
 func choice_key(k):
+	if k==KEY_ESCAPE:
+		excluding=false
+		return
 	if k in [KEY_X,KEY_R,KEY_SPACE]:
 		choice_action([KEY_X,KEY_R,KEY_SPACE].find(k))
 		return
@@ -1331,7 +1381,14 @@ func open_level_choice():
 
 func choose_item(i):
 	if level_choices.is_empty() or i<0 or i>=level_choices.size(): return
+	if excluding:
+		exclude_choice(i)
+		return
 	var choice=level_choices[i]
+	if crate_rank>0:
+		give_item(choice,crate_rank,true,offers[i])
+		finish_crate()
+		return
 	if choice>=CHOICE_WEAPON:
 		level_choices.clear()
 		choice_cursor=0
@@ -1618,7 +1675,7 @@ func hurt(n,attacker=null,action=""):
 	if hp<=0: finish(false)
 
 func nearest(p,limit,skip):
-	if accident_dark(): limit=minf(limit,lerpf(ACCIDENT_VISION,920,spirit_light))
+	if accident_dark(): limit=minf(limit,lerpf(ACCIDENT_VISION,920,spirit_range))
 	var best = null
 	for m in mobs:
 		if skip.has(m): continue
@@ -1833,7 +1890,7 @@ func fire_shotgun(pace):
 	return true
 
 func attack_range(id):
-	return AIM_RANGES[id]*(1.15 if workshop.installed(id,5) else 1.0)*(0.5+0.5*spirit_light if accident_dark() else 1.0)
+	return AIM_RANGES[id]*(1.15 if workshop.installed(id,5) else 1.0)*(0.5+0.5*spirit_range if accident_dark() else 1.0)
 
 func roll_critical(id):
 	return workshop.installed(id,6) and randf()<0.05
@@ -2009,7 +2066,7 @@ func update_stance(dt,firing=false):
 	var reach=0.0
 	for id in weapons:
 		if id>=0: reach=max(reach,attack_range(id))
-	var target=nearest(pos,reach+64,[])
+	var target=null if intro>0 else nearest(pos,reach+64,[])
 	var goal=facing
 	if firing or (aim_time>0 and (target==null or attack_kick>0)):
 		goal=face
@@ -2262,7 +2319,9 @@ func energy_tick(m,dt):
 		energy_zones.append({"owner":m,"type":etype,"p":marker,"r":[0,46,132,0,145][etype],"inner":54 if etype==2 else 0,"t":delay,"max":delay})
 
 func update_accident(dt):
-	spirit_light=move_toward(spirit_light,spirits_down*0.2,dt*0.48)
+	# Меняем только освещение. Дальность автоатак восстанавливается как в 0.9.1.
+	spirit_range=move_toward(spirit_range,spirits_down/5.0,dt*0.48)
+	spirit_light=move_toward(spirit_light,spirits_down/5.0,dt*0.20)
 	if accident_stage==1:
 		accident_timer=maxf(0.0,accident_timer-dt)
 		accident_alarm_cd-=dt
@@ -2328,7 +2387,7 @@ func draw_accident_lighting():
 		rect(268,y,424*accident_timer/ACCIDENT_WARNING,3,Color(GOLD,a))
 		for i in [278,661]: rect(i,y+10,20,25,Color("ff6736",a*(0.55+0.45*sin(clock*16))))
 		label(480,y+30,"ВНИМАНИЕ: СБОЙ ЭЛЕКТРОСЕТИ",18,Color("ffdfaa",a),0.5)
-	elif accident_dark() or (accident_stage==3 and spirit_light<1):
+	elif accident_dark() or (spirits_down==5 and spirit_light<1):
 		if shade==null:
 			shade=GradientTexture2D.new()
 			shade.width=512
@@ -2340,7 +2399,7 @@ func draw_accident_lighting():
 			shade.gradient.offsets=PackedFloat32Array([0.45,0.73,1.0])
 			shade.gradient.colors=PackedColorArray([Color("03081b00"),Color("03081b60"),Color("03081bd8")])
 		var c=(pos-cam)*ZOOM
-		var size=Vector2.ONE*(ACCIDENT_VISION+340*spirit_light)*ZOOM*12.5
+		var size=Vector2.ONE*ACCIDENT_VISION*ZOOM*12.5
 		draw_texture_rect(shade,Rect2(c-size*0.5,size),false,Color(1,1,1,1-spirit_light))
 		for lamp in [Vector2(125,150),Vector2(WORLD_W-125,150),Vector2(125,WORLD_H-130),Vector2(WORLD_W-125,WORLD_H-130)]:
 			var lp=(lamp-cam)*ZOOM
@@ -2384,6 +2443,22 @@ func open_accident_chest(chest):
 	rest=0.35
 	sound(4)
 
+func move_hero(dt,direction):
+	attack_kick=max(0.0,attack_kick-dt)
+	hurt_anim=max(0.0,hurt_anim-dt)
+	aim_time=max(0.0,aim_time-dt)
+	moving=direction.length_squared()>0.001
+	if moving:
+		if abs(direction.x)>abs(direction.y): facing=Vector2(sign(direction.x),0)
+		else: facing=Vector2(0,sign(direction.y))
+	anim_time+=dt
+	gait=move_toward(gait,float(moving),dt*7)
+	walk_phase+=dt*10*gait
+	var light=1.05 if weapons.has(hero) and workshop.installed(hero,1) else 1.0
+	light*=1+0.03*bonus("momentum")
+	if kit.boots>0: light*=1.15
+	pos=(pos+direction*dt*light*(1+0.15*bonus("sprint") if safe>0 else 1.0)*(190.0+gear[6]*10.0+9*bonus("stride"))).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
+
 func tick(dt,direction):
 	if intro>0: return
 	safe-=dt
@@ -2398,24 +2473,11 @@ func tick(dt,direction):
 	workshop.show_rewards(self)
 	rail_pop=max(0.0,rail_pop-dt)
 	rail_show=max(0.0,rail_show-dt)
-	attack_kick=max(0.0,attack_kick-dt)
-	hurt_anim=max(0.0,hurt_anim-dt)
-	aim_time=max(0.0,aim_time-dt)
-	moving=direction.length_squared()>0.001
-	if moving:
-		if abs(direction.x)>abs(direction.y): facing=Vector2(sign(direction.x),0)
-		else: facing=Vector2(0,sign(direction.y))
-	anim_time+=dt
-	gait=move_toward(gait,float(moving),dt*7)
-	walk_phase+=dt*10*gait
-	var light=1.05 if weapons.has(hero) and workshop.installed(hero,1) else 1.0
-	light*=1+0.03*bonus("momentum")
-	if kit.boots>0: light*=1.15
 	var old_pos=pos
-	pos=(pos+direction*dt*light*(1+0.15*bonus("sprint") if safe>0 else 1.0)*(190.0+gear[6]*10.0+9*bonus("stride"))).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
+	move_hero(dt,direction)
 	fields.update(self,dt,old_pos)
 	if mode!="run": return
-	if accident_stage>0:
+	if accident_stage>0 or (spirits_down==5 and spirit_light<1):
 		update_accident(dt)
 		if mode!="run": return
 	var instant_vel=(pos-old_pos)/max(dt,0.0001)
@@ -2571,6 +2633,11 @@ func tick(dt,direction):
 				wave+=1
 				begin_wave()
 
+func impact_age():
+	# Акценты партитуры в долях от начала темы.
+	var cue={5:4*60.0/112,10:6*60.0/160,15:5*60.0/120,20:6*60.0/136}
+	return INTRO_SECONDS-intro-cue.get(wave,2.25)
+
 func held(a,b):
 	return int(Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b))
 
@@ -2578,12 +2645,22 @@ func _process(delta):
 	clock+=delta
 	var choosing=mode=="run" and (not level_choices.is_empty() or pending_weapon>=0)
 	music.set_context(mode=="pause" or inventory_open,choosing,mute)
-	if mode=="run" and intro>0 and not inventory_open:
-		intro=maxf(0,intro-delta)
-		if intro==0: safe=maxf(safe,0.65)
-	elif mode=="run" and not inventory_open and level_choices.is_empty() and pending_weapon<0:
-		var dir=Vector2(held(KEY_D,KEY_RIGHT)-held(KEY_A,KEY_LEFT),held(KEY_S,KEY_DOWN)-held(KEY_W,KEY_UP))
-		tick(min(delta,0.05),dir.normalized())
+	if mode=="run" and not inventory_open and not choosing:
+		var dir=Vector2(held(KEY_D,KEY_RIGHT)-held(KEY_A,KEY_LEFT),held(KEY_S,KEY_DOWN)-held(KEY_W,KEY_UP)).normalized()
+		if intro>0:
+			var dt=minf(delta,0.05)
+			var before=pos
+			move_hero(dt,dir)
+			player_vel=(pos-before)/maxf(0.0001,dt)
+			update_stance(dt)
+			update_camera()
+			intro=maxf(0,intro-delta)
+			var age=impact_age()
+			if age>=0 and age<0.28:
+				cam+=Vector2(sin(age*114),cos(age*86))*(1-age/0.28)**2*(7 if wave==10 else 4)/ZOOM
+			if intro==0: safe=maxf(safe,0.65)
+		else:
+			tick(min(delta,0.05),dir)
 	queue_redraw()
 
 func rect(x,y,w,h,c):
@@ -2700,6 +2777,13 @@ func worker(p,s):
 		rect(x+3*u,y+3*u,27*u,max(1.3,4*u),Color("768fa6"))
 		rect(x+4*u,y+7*u,6*u,5*u,Color("4e6781"))
 		rect(x+2*u,y+16*u,29*u,max(1.2,3*u),Color("94afbb"))
+		if mode!="menu" and "boots" in boss_trophies:
+			var jet=boot+Vector2(2*side,1)
+			equipment_pixels(jet,1,[".3333.","022220","035530","011110","065560"],CYAN if kit.boots>0 else BLUE,1)
+			if kit.boots>0:
+				var tail=jet+Vector2(0,5+2*sin(32*t+side))-player_vel.limit_length(300)*0.043
+				draw_line(jet+Vector2(0,2),tail,Color(CYAN,0.6),3)
+				draw_line(jet+Vector2(0,2),jet.lerp(tail,0.62),WHITE,1)
 	sprite(torso-Vector2(0,s),rows,pal,s)
 	if hero==0:
 		rect(torso.x+(2*look.x-0.5)*s,torso.y-5*s,s,s,WHITE)
@@ -2721,6 +2805,14 @@ func worker(p,s):
 			if look.x<0: armor=armor.map(func(row): return row.reverse())
 			chest.x+=look.x
 		equipment_pixels(chest+Vector2(0,4),1.0,armor,CYAN if vest_time>0 else Color("ffb04e"),1.0)
+
+	if mode!="menu" and "plate" in boss_trophies:
+		var mount=torso+Vector2(look.x,5)
+		if vest_owned or (look.y<0 and back_item==BACKPACK_ID):
+			for side in [-1,1]:
+				equipment_pixels(mount+Vector2(side*7,0),1,[".330","0450","0250","0220",".00."],BLUE,1)
+		else:
+			equipment_pixels(mount,1,[".03333330.","0344444430","0235555320","0123333210",".01222210.","..001100.."],BLUE,1)
 
 func brute_sprite(m,tint):
 	var pal=[DARK,tint,tint.lightened(0.35),Color("495568"),GOLD,WHITE]
@@ -3473,11 +3565,14 @@ func arena_world():
 		draw_drone_model(dp,1.35,drone_aim,1.0)
 		if drone_flash>0.0:
 			draw_arc(dp,12+drone_flash*24,0,TAU,24,Color("c8fbff",clampf(drone_flash/0.36,0.0,1.0)),1.6)
+	var cp=pos+Vector2.RIGHT.rotated(-anim_time*0.92+2.2)*34.0+Vector2(0,sin(anim_time*3.1)*3.0-4.0)
+	if "sphere" in boss_trophies:
+		kit.draw_sphere(self,cp,grip+aim*10)
 	if core_unlocked:
-		var cp=pos+Vector2.RIGHT.rotated(-anim_time*0.92+2.2)*34.0+Vector2(0,sin(anim_time*3.1)*3.0-4.0)
 		glow(cp,24,Color("ffe066"))
 		draw_core_model(cp,0.82,1.0)
 
+	if intro>0: return
 	var boss_chest=nearby_boss_chest()
 	var accident_near=accident_stage==3 and not accident_chest.is_empty() and pos.distance_to(accident_chest.p)<78.0
 	if accident_near:
@@ -3851,7 +3946,7 @@ func level_card(slot,choice,chosen):
 	var h=r.size.y
 	var is_weapon=choice>=CHOICE_WEAPON
 	var id=choice-CHOICE_WEAPON if is_weapon else choice
-	var tint=weapon_color(id) if is_weapon else item_color(choice)
+	var tint=RED if excluding else (weapon_color(id) if is_weapon else item_color(choice))
 	var edge=0.9 if chosen else 0.4
 	if chosen:
 		rect(x-3,y-3,w+6,h+6,Color(tint,0.10))
@@ -3869,10 +3964,6 @@ func level_card(slot,choice,chosen):
 	rect(bx,by,30,26,Color("0a1825"))
 	draw_rect(Rect2(bx,by,30,26),Color(tint,edge),false,1)
 	label(bx+15,by+19,str(slot+1),16,tint if chosen else GREY,0.5)
-	var cross=ban_rect(slot)
-	var danger=RED if bans>0 else GREY
-	draw_rect(cross,Color(danger,0.12))
-	label(cross.get_center().x,cross.get_center().y+7,"×",23,danger,0.5)
 	var cx=x+w/2.0
 	var cy=y+58
 	glow(Vector2(cx,cy),44 if chosen else 30,tint)
@@ -3901,25 +3992,28 @@ func level_card(slot,choice,chosen):
 	if chosen:
 		rect(x+12,y+h-37,w-24,26,Color(tint,0.16))
 		draw_rect(Rect2(x+12,y+h-37,w-24,26),Color(tint,0.75),false,1)
-		label(cx,y+h-19,"ENTER  —  ВЗЯТЬ",14,tint,0.5)
+		label(cx,y+h-19,"ENTER  —  ИСКЛЮЧИТЬ" if excluding else "ENTER  —  ВЗЯТЬ",14,tint,0.5)
 	else:
-		label(cx,y+h-19,"ВЗЯТЬ   [ %d ]"%(slot+1),13,Color("6f8ba1"),0.5)
+		label(cx,y+h-19,("ИСКЛЮЧИТЬ   [ %d ]" if excluding else "ВЗЯТЬ   [ %d ]")%(slot+1),13,RED if excluding else Color("6f8ba1"),0.5)
 
 func level_offer():
 	rect(0,0,960,540,Color(0.02,0.04,0.07,0.9))
-	glow(Vector2(480,92),215,GOLD)
-	label(480,52,"СКЛАД  07   /   ПОВЫШЕНИЕ УРОВНЯ",13,Color("93afc2"),0.5)
-	label(480,112,"НОВЫЙ УРОВЕНЬ  %d"%level,42,GOLD,0.5)
-	var selected=level_choices[choice_cursor]
-	var title=LOOT[selected] if selected<CHOICE_WEAPON else WEAPONS[selected-CHOICE_WEAPON]
-	label(480,147,"Выбрано  •  "+title+"     /     ×  Исключить до конца смены",15,Color("c3d3de"),0.5)
-	for slot in range(level_choices.size()):
-		level_card(slot,level_choices[slot],slot==choice_cursor)
+	if crate_rank>0:
+		ui.crate_card(self,level_choices[0])
+	else:
+		glow(Vector2(480,92),215,RED if excluding else GOLD)
+		label(480,52,"СКЛАД  07   /   ПОВЫШЕНИЕ УРОВНЯ",13,Color("93afc2"),0.5)
+		label(480,112,"ИСКЛЮЧЕНИЕ" if excluding else "НОВЫЙ УРОВЕНЬ  %d"%level,42,RED if excluding else GOLD,0.5)
+		label(480,147,"Выбери карточку, чтобы убрать её до конца смены" if excluding else "Выбери одно улучшение",16,WHITE,0.5)
+		for slot in level_choices.size():
+			level_card(slot,level_choices[slot],slot==choice_cursor)
 	for i in 3:
 		var caption=["Исключить  ·  %d"%bans,"Обновить  ·  %d"%rerolls,"Пропустить"][i]
-		var active=[bans>0,rerolls>0,true][i]
+		var active=[bans>0,rerolls>0 and not excluding,not excluding][i]
+		if i==1 and crate_rank>0 and crate_alternatives().is_empty(): active=false
+		if i==0 and excluding: caption="Отмена  ·  ESC"
 		pause_button(choice_action_rect(i),caption,[RED,CYAN,WHITE][i] if active else GREY.darkened(0.5))
-	label(480,512,"Наведи курсор или выбери стрелками    •    Клик или Enter — взять    •    X / R / Пробел — действия",13,GREY,0.5)
+	label(480,512,"Клик по карточке — исключить до конца смены    •    ESC — отменить" if excluding else "Клик или Enter — взять    •    X — исключить    •    R — обновить    •    Пробел — пропустить",13,GREY,0.5)
 
 func hero_row(i):
 	var r=HERO_ROWS[i]
@@ -3993,7 +4087,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.9.1",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.9.2",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)

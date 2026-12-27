@@ -32,6 +32,7 @@ func check():
 	assert(g.loot_feed.is_empty() and g.loot_current.is_empty() and g.pending_weapon==-1)
 	# Обычный ящик всё ещё показывает добычу; боссовый тоже.
 	g.start(); g.coins=100; g.boxes=[g.pos]; g.buy()
+	if g.crate_rank>0: g.choose_item(0)
 	assert(not g.loot_current.is_empty() or g.pending_weapon>=0)
 	g.loot_feed.clear(); g.loot_current={}; g.grant_boss_reward(g.VEST_ID)
 	assert(not g.loot_current.is_empty() and g.loot_current["type"]=="unique")

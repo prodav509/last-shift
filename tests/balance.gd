@@ -88,6 +88,7 @@ func simulate(g,index,seed_value,mode,preset=[]):
 		if upgrading:
 			if g.rest>0 and g.boss_chests.is_empty() and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
 			if g.nearby()!=null and g.coins>=g.price(): g.buy()
+			if g.crate_rank>0: g.choose_item(0)
 			if g.pending_weapon>=0:
 				g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
 		var move_dir=g.pos.direction_to(goal)
