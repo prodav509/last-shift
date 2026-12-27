@@ -52,8 +52,8 @@ func activate(g):
 		var m=g.mobs.back()
 		g.promote(m)
 		m.trial=true
-		m.max*=1.6
-		m.damage_mult=1.30
+		m.max*=1.68+0.026*g.wave
+		m.damage_mult=1.38+0.012*g.wave
 		m.life=m.max
 		for j in 18:
 			var p=center+Vector2.RIGHT.rotated(i*TAU/3+0.35*j)*178

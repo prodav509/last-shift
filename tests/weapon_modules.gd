@@ -59,9 +59,9 @@ func check():
 	w.save(g)
 	var cfg=ConfigFile.new()
 	assert(cfg.load(g.save_path)==OK)
-	w.active=[0,0,0]
+	w.active=[0,0,0,0,0]
 	w.read_profile(cfg)
-	assert(w.active==[96,96,0])
+	assert(w.active==[96,96,0,0,0])
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(g.save_path))
 	print("Weapon modules OK")
 	quit()

@@ -33,7 +33,7 @@ func check():
 	assert(result==OK)
 	var g=load_game(path)
 	var w=g.workshop
-	assert(g.record==172 and g.boss10 and w.owned==[0,0,0])
+	assert(g.record==172 and g.boss10 and w.owned==[0,0,0,0,0])
 	press(g,KEY_U)
 	assert(g.mode=="workshop")
 	press(g,KEY_ENTER)
@@ -143,7 +143,7 @@ func check():
 	g.free()
 	g=load_game(path)
 	assert(g.record==172 and g.boss10)
-	assert(g.workshop.owned==[31,31,95] and g.workshop.active==[11,11,11])
+	assert(g.workshop.owned==[31,31,95,1,1] and g.workshop.active==[11,11,11,0,0])
 	# Бронебойный бонус применяется к фактически поражённому боссу.
 	for id in 3:
 		g.hero=id

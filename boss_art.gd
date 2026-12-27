@@ -84,7 +84,14 @@ func key_for(g,m):
 func advance(g,m,dt,previous):
 	var distance=m.p.distance_to(previous)
 	var old=m.get("stride",0.0)
-	m.stride=old+distance*0.09
+	var heavy=g.wave==10
+	var speed=minf(distance/maxf(dt,0.001),135)
+	var travel=m.p-previous
+	if distance>0.01: m.travel=m.get("travel",Vector2.ZERO).lerp(travel.normalized(),1-exp(-12*dt))
+	m.stride=old+speed*dt*(0.076 if heavy else 0.105)
+	var wind=clampf(1-m.cd/maxf(0.01,m.get("windup",0.95)),0,1) if m.attack!="" else 0.0
+	m.pose=lerpf(m.get("pose",0),smoothstep(0,0.85,wind),1-exp(-14*dt))
+	m.breath=m.get("breath",0.0)+dt*(2.4 if heavy else 3.1)
 	m.walk=move_toward(m.get("walk",0.0),1.0 if distance>0.01 else 0.0,dt*8)
 	m.recoil=maxf(0,m.get("recoil",0)-dt)
 	if m.kind==3 and g.wave<=10 and int(old/PI)!=int(m.stride/PI): cue(g,"step")
@@ -103,17 +110,17 @@ func scatter(g,m,plates=false):
 func tick(dt):
 	for i in range(debris.size()-1,-1,-1):
 		debris[i].age+=dt
-		if debris[i].age>=0.68: debris.remove_at(i)
+		if debris[i].age>=0.86: debris.remove_at(i)
 
 func fragments(g):
 	for d in debris:
-		var u=d.age/0.68
+		var u=smoothstep(0,0.86,d.age)
 		var size=d.tex.get_size()/4
 		for i in 16:
 			var cell=Vector2(i%4,floori(i/4.0))
 			var axis=cell-Vector2(1.5,1.5)
 			if d.plates and absf(axis.x)<1 and absf(axis.y)>1: continue
-			var p=d.p+axis*size*0.5+axis.normalized()*(60+i%5*11)*u+Vector2(0,76*u*u-45*u)
+			var p=d.p+axis*size*0.5+axis.normalized()*(42+i%5*9)*(2-u)*u+Vector2(0,130*u*u-82*u)
 			g.draw_texture_rect_region(d.tex,Rect2(p-size*0.25*(1-u),size*0.5*(1-u)),Rect2(cell*size,size),Color(1,1,1,1-u))
 			g.draw_line(p,p+axis*5,Color(d.color,1-u),2)
 		g.draw_arc(d.p,15+82*u,0,TAU,32,Color(d.color,1-u),3)
@@ -132,26 +139,30 @@ func draw(g,m,arrival=false):
 	var t=g.anim_time+m.get("ai_phase",0)
 	var flying=key not in [5,10,"bare","jailer","scout","bulwark"]
 	var step=sin(m.get("stride",0))*m.get("walk",0)
-	var wind=clampf(1-m.cd/m.get("windup",0.95),0,1) if m.attack!="" else 0.0
+	var wind=m.get("pose",0.0)
 	var cast=wind+maxf(0,m.get("channel",0))
 	var kick=m.get("recoil",0)/0.22
 	var look=m.get("look",Vector2.DOWN)
-	var center=m.p.round()
-	var fade=1.0-clampf(m.get("birth",0)/0.5,0,1)
+	var center=m.p
+	var fade=1.0-smoothstep(0,0.5,m.get("birth",0))
 	var flash=clampf(m.flash/0.09,0,1)
 	var tint=Color(1+flash,1+flash,1+flash,fade)
 	if not arrival and g.is_chilled(m): tint=tint.lerp(Color(g.ICE_TINT,fade),0.32)
 	if not arrival:
 		g.draw_line(center+size*Vector2(-0.25,0.43),center+size*Vector2(0.25,0.43),Color(0,0,0,0.37*fade),size.x*0.19,true)
-	center.y+=sin(t*3)*3.3-3 if flying else -absf(step)*2.6
-	center.y-=m.get("birth",0)*34
+	var pulse=m.get("breath",t*2.6)
+	var rise=step*step*(1.6 if key in [10,"bulwark"] else 2.2)
+	center.y+=sin(pulse)*3-3-wind*2 if flying else -rise
+	center.y-=(1-fade)*(16 if flying else 8)
+	if fade<1: g.draw_arc(center,12+size.x*fade*0.45,0,TAU,32,Color(g.squad.TINT.get(key,"ffbc32"),sin(PI*fade)),2)
 	center-=look*flash*1.8
 	size*=0.76+0.24*fade
 	var core=key in [20,"open"]
 	var transition=m.get("transition",0)/maxf(0.01,m.get("transition_length",1))
+	transition=smoothstep(0,1,transition)
 	if transition>0:
 		var closed=tiles[20]
-		g.draw_texture_rect(closed,Rect2(center-closed.get_size()/4,closed.get_size()/2),false)
+		g.draw_texture_rect(closed,Rect2(center-closed.get_size()/4,closed.get_size()/2),false,Color(1,1,1,transition))
 		tint.a=1-transition
 		size.x*=1-0.28*transition
 		g.radial_marks(center,56+25*sin(transition*PI),14,t*2,Color("d25fff",transition),26)
@@ -176,13 +187,16 @@ func draw(g,m,arrival=false):
 				delta.y=side*(sin(t*4+q.x)*2.1-9*cast+5*kick)
 				if m.get("role")=="drone": delta+=look*(cast*4-kick*6)
 			else:
+				var piston=key in [10,"bulwark"]
 				var arm=side*smoothstep(-0.5,0.42,q.y)
-				if m.get("role")=="bulwark": arm=0
+				if key in ["bulwark"]: arm=0
 				var leg=foot*(1-arm)
 				var stride=step*signf(q.x)
-				delta.y=leg*minf(0,stride)*6+arm*(stride*3-12*wind+6*kick)
-				delta.x=leg*stride*2.6+arm*(q.x*wind*4-stride*2)
-				delta+=look*(1-foot)*(kick*5-wind*3)
+				var lift=pow(maxf(0,stride),2)
+				var swing=cos(m.get("stride",0))*m.get("walk",0)*signf(q.x)
+				delta+=leg*(m.get("travel",Vector2.ZERO)*swing*4+Vector2(0,rise-lift*(4 if piston else 6)))
+				delta+=arm*Vector2(q.x*wind*3-swing*2,stride*3-(7 if piston else 10)*wind+5*kick)
+				delta+=(1-foot)*(look*(kick*4-wind*2)+Vector2(step*1.1,sin(pulse)*0.85+wind*2))
 			points.append(center+size*q*0.5+delta)
 			uv.append(coord)
 	var colors=PackedColorArray([tint])

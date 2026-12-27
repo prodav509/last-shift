@@ -322,13 +322,13 @@ func held_texture(id,mask):
 	var key=2048+id*128+mask
 	if cache.has(key): return cache[key]
 	var img=texture(id,mask).get_image()
-	if mask&1:
+	if id<3 and mask&1:
 		var mag=[Vector2i(25,41),Vector2i(39,40),Vector2i(48,41)][id]
 		img.fill_rect(Rect2i(mag,Vector2i([18,13,16][id],3)),MINT)
-	if mask&32:
+	if id<3 and mask&32:
 		var lens=[Vector2i(50,6),Vector2i(45,8),Vector2i(61,5)][id]
 		img.fill_rect(Rect2i(lens,Vector2i(4,5)),MINT)
-	if mask&64:
+	if id<3 and mask&64:
 		var beam=[Vector2i(74,28),Vector2i(89,28),Vector2i(85,32)][id]
 		img.fill_rect(Rect2i(beam,Vector2i(8,3)),RED)
 	img.fix_alpha_edges()
@@ -365,7 +365,9 @@ func railgun(mask):
 			r(x,32,5,6,NAVY)
 			glow(x+1,33,3,4,MINT)
 
-func plasma():
+	if mask&32: glow(81,19,4,10,ICE)
+
+func plasma(mask):
 	grip(31,29)
 	facet(12,19,19,49,-6,4,BLUE)
 	facet(12,9,19,48,-4,6,STEEL)
@@ -384,6 +386,11 @@ func plasma():
 	r(78,15,4,16,STEEL)
 	r(85,18,5,11,GLASS)
 	glow(87,19,3,8,MINT)
+	if mask&8:
+		for y in [10,33]: glow(70,y,12,3,MINT)
+	if mask&16: glow(56,19,9,9,Color("ffbaff"))
+	if mask&32:
+		for x in [20,27,34]: glow(x,25,4,5,ICE)
 
 func texture(id,mask):
 	var key=id*128+mask
@@ -394,5 +401,5 @@ func texture(id,mask):
 		1: shotgun(mask)
 		2: rifle(mask)
 		3: railgun(mask)
-		4: plasma()
+		4: plasma(mask)
 	return finish(key)

@@ -1,6 +1,6 @@
 extends RefCounted
 
-const TABS=["Боевые","Пассивные","Экипировка","Модули"]
+const TABS=["Боевые","Пассивные","Экипировка","Оружие и модули"]
 const SYNC=Rect2(44,455,194,44)
 const EXIT=Rect2(514,455,202,44)
 const CLOSE=Rect2(728,455,188,44)
@@ -23,17 +23,20 @@ func entries(g):
 		if g.core_unlocked: list.append(g.CORE_ID)
 		if g.reactor and not "reactor" in list: list.append("reactor")
 	else:
-		for id in [g.COMBAT_ITEMS,[0,3,5,6],[],[7,8]][tab]:
+		for id in [g.COMBAT_ITEMS,[0,3,5,6],[],[]][tab]:
 			if g.gear[id]>0: list.append(id)
 		if tab==1:
 			for id in ["plate","boots","sphere","booster","module"]:
 				if id in g.boss_trophies: list.append(id)
 		if tab==3:
-			for part in g.workshop.part_count(g.hero):
-				if g.workshop.installed(g.hero,part): list.append([g.hero,part])
+			for gun in g.weapons:
+				if gun<0: continue
+				list.append([gun,-1])
+				for part in g.workshop.part_count(gun):
+					if g.workshop.installed(gun,part): list.append([gun,part])
 	return list
 
-func row(i): return Rect2(44,134+i*33,310,31)
+func row(i): return Rect2(44,134+i*(30 if tab==3 else 33),310,29 if tab==3 else 31)
 func category(i): return Rect2(44+i*220,81,212,38)
 
 func step(g,d):
@@ -60,17 +63,22 @@ func click(g,p):
 
 func title(g,id):
 	if id is int: return g.LOOT[id]
+	if id is Array and id[1]<0: return "%s   %d/20"%[g.WEAPONS[id[0]],g.ranks[id[0]]]
 	if id is Array: return g.workshop.part_name(id[0],id[1])
 	return g.BOSS_REWARD_INFO[id].name
 
 func color(g,id):
 	if id is int: return g.item_color(id)
+	if id is Array and id[1]<0: return g.CYAN
 	if id is Array: return g.workshop.COLORS[id[1]]
 	return g.BOSS_REWARD_INFO[id].color
 
 func icon(g,id,p,size,fade=1.0):
 	if id is int: g.draw_item_icon(id,p,false,fade,size)
-	elif id is Array: g.workshop.badge(g,p.x-20,p.y-20,id[0],id[1],true,fade)
+	elif id is Array and id[1]<0:
+		var dim=Vector2(1,0.5)*minf(size*1.35,76)
+		g.draw_texture_rect(g.weapon_art.texture(id[0],g.art_mask(id[0])),Rect2(p-dim/2,dim),false)
+	elif id is Array: g.workshop.badge(g,p.x-minf(40,size)/2,p.y-minf(40,size)/2,id[0],id[1],true,fade,minf(40,size))
 	elif id==g.VEST_ID: g.draw_vest_model(p,size/19,fade)
 	elif id==g.DRONE_ID: g.draw_drone_model(p,size/23,Vector2.RIGHT,fade)
 	elif id==g.BACKPACK_ID: g.draw_backpack_model(p,size/22,Vector2.RIGHT,fade)
@@ -99,10 +107,10 @@ func draw(g):
 	if g.inventory_synergy_open:
 		for i in g.SYNERGIES.size():
 			var e=g.SYNERGIES[i]
-			var y=134+i*44
+			var y=134+i*39
 			var active=g.synergy_active(e.id)
-			g.rect(44,y,872,41,PANEL)
-			g.rect(44,y,3,41,g.CYAN if active else EDGE)
+			g.rect(44,y,872,37,PANEL)
+			g.rect(44,y,3,37,g.CYAN if active else EDGE)
 			icon(g,e.a,Vector2(70,y+20),31)
 			icon(g,e.b,Vector2(107,y+20),31)
 			g.label(137,y+17,e.name,15,g.CYAN if active else g.WHITE)
@@ -113,7 +121,7 @@ func draw(g):
 	var list=entries(g)
 	if list.is_empty():
 		g.label(480,269,"Здесь появятся полученные предметы",21,g.WHITE,0.5)
-		g.label(480,305,["Выбери аксессуар при повышении уровня или открой ящик","Пассивные предметы не занимают боевые слоты","Открывай трофейные сундуки после победы над боссами","Установи модуль в мастерской или найди улучшение рельсотрона"][tab],15,g.GREY,0.5)
+		g.label(480,305,["Выбери аксессуар при повышении уровня или открой ящик","Пассивные предметы не занимают боевые слоты","Открывай трофейные сундуки после победы над боссами","Установи модули для своего оружия в мастерской"][tab],15,g.GREY,0.5)
 		return
 	index=mini(index,list.size()-1)
 	for i in list.size():
@@ -144,8 +152,16 @@ func draw(g):
 			var cd=g.kit.sphere_cd if selected=="sphere" else g.kit.boots_cd
 			g.label(396,314,"Готово" if cd<=0 else "Перезарядка   %.1f с"%cd,16,col)
 	elif selected is Array:
-		g.label(472,211,g.WEAPONS[selected[0]],16,col)
-		g.label(396,271,g.workshop.EFFECT[selected[1]],20,g.WHITE)
+		var gun=selected[0]
+		g.label(472,211,"Установлено модулей   %d"%range(g.workshop.part_count(gun)).filter(func(i): return g.workshop.installed(gun,i)).size() if selected[1]<0 else g.WEAPONS[gun],16,col)
+		fit(g,Vector2(396,271),g.gun_stats(gun,g.ranks[gun]),492,18,g.WHITE)
+		if selected[1]>=0: g.label(396,321,g.workshop.effect(gun,selected[1]),18,g.CYAN)
+		else:
+			var line=0
+			for part in g.workshop.part_count(gun):
+				if not g.workshop.installed(gun,part): continue
+				fit(g,Vector2(396,306+line*24),g.workshop.part_name(gun,part)+"   "+g.workshop.effect(gun,part),492,15,g.CYAN)
+				line+=1
 	else:
 		g.label(472,211,["","Обычный","Редкий","Эпический"][g.rarities[selected]],15,col)
 		if selected==g.SHIELD: g.label(892,211,"Заряд %d / %d"%[ceil(g.shield),g.shield_max()],15,col,1)
@@ -288,6 +304,20 @@ func arrival(g,m):
 				g.draw_arc(p,85-39*k,a,a+0.78,12,Color(c,1-u),4)
 	var copy=m.duplicate()
 	copy.p=Vector2.ZERO
+	copy.breath=u*TAU
+	if g.wave==5:
+		copy.walk=sin(PI*k)
+		copy.stride=k*TAU*1.5
+		copy.travel=Vector2.RIGHT
+	elif g.wave==10 and age>0:
+		var compression=sin(PI*clampf(age/0.32,0,1))*0.13
+		offset.y+=compression*36
+		g.draw_set_transform(center+offset*g.ZOOM,0,Vector2(1+compression*0.4,1-compression)*g.ZOOM)
+		g.boss_sprite(copy,true)
+		g.draw_set_transform(-g.cam*g.ZOOM,0,Vector2.ONE*g.ZOOM)
+		if flash>0: g.draw_circle(p,44,Color(g.WHITE,0.23*flash))
+		return
+	elif g.wave>=15: copy.pose=sin(k*PI)
 	g.draw_set_transform(center+offset*g.ZOOM,0,Vector2.ONE*g.ZOOM*zoom)
 	g.boss_sprite(copy,true)
 	g.draw_set_transform(-g.cam*g.ZOOM,0,Vector2.ONE*g.ZOOM)

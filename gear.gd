@@ -155,12 +155,13 @@ func draw(g):
 func draw_sphere(g,core,barrel):
 	# Сфера держится у бедра, внутри орбит спутников.
 	var dir=Vector2(-1,0.84+0.12*sin(g.anim_time*3)).normalized()
-	var p=g.pos+dir*27
+	var p=g.pos+dir*31
 	if g.core_unlocked: p-=dir*7*(1-smoothstep(12,23,p.distance_to(core)))
 	if g.drone_owned: p-=dir*3*(1-smoothstep(15,23,p.distance_to(g.flying_drone())))
 	var clearance=1-smoothstep(6,18,p.distance_to(barrel))
 	p+=Vector2(-5,9)*clearance
 	var ready=sphere_cd<=0
-	if ready: g.glow(p,15,g.BLUE)
-	g.equipment_pixels(p,1,["...000...","..03530..",".0455520.","035577560","055775560","035555620",".0266620.","..02220..","...000..."],g.BLUE if ready else g.GREY,1 if ready else 0.62)
+	if ready: g.actors.light(g,p,17,Color(g.CYAN,0.52))
+	g.equipment_pixels(p,1,["....0000....","..03555530..",".0356116530.",".0513773150.","051375573150","051375573150",".0513773150.",".0356116530.","..03555530..","....0000...."],g.BLUE if ready else g.GREY,1 if ready else 0.62)
+	g.draw_arc(p,7,g.anim_time*3,g.anim_time*3+2,9,g.CYAN if ready else g.GREY,1)
 	if not ready: g.draw_arc(p,6,-PI/2,-PI/2+TAU*(1-sphere_cd/20.0),24,g.BLUE,1)

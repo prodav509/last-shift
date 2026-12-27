@@ -6,6 +6,42 @@ const TINT={"jailer":"ffb341","scout":"ff9a37","drone":"62efff","ghost":"e3a9ff"
 func radius(m):
 	return {"portal":23,"wisp":12,"bulwark":29,"protector":30,"scout":20}.get(m.role,24)
 
+# Чередуем весь набор приёмов, но порядок зависит от позиции и поддержки.
+func select_attack(g,m,sequence):
+	if not m.has("used_casts"): m.used_casts=[]
+	if m.used_casts.size()>=sequence.size(): m.used_casts.clear()
+	var gap=g.pos.distance_to(m.p)
+	var running=g.player_vel.length()>112
+	var priority=[]
+	var support=false
+	for unit in g.mobs:
+		if unit.has("role") and unit.get("support",99)<1.9: support=true
+	match g.wave:
+		5: priority=["press","cross"] if running else (["cross"] if gap>300 else ["slam"])
+		10: priority=["gate","lanes"] if running else (["fan"] if gap<145 else ["dash"])
+		15: priority=["mines","tide"] if running else (["ring"] if gap<125 else ["summon"])
+		20:
+			if m.phase==1: priority=["half","cross"] if running else (["pulse"] if gap<132 else ["fan"])
+			else: priority=["split","surge"] if running else (["spiral"] if gap<135 else ["dash"])
+	if support: priority.push_front({5:"press",10:"lanes",15:"summon",20:"surge" if m.phase==2 else "spiral"}[g.wave])
+	var pick=sequence[m.pattern%sequence.size()]
+	if m.pattern>0 and m.has("last_cast"):
+		for action in priority+sequence:
+			if sequence.has(action) and not m.used_casts.has(action) and action!=m.last_cast:
+				pick=action
+				break
+	m.used_casts.append(pick)
+	return pick
+
+func angles(m):
+	match m.role:
+		"drone": return [-0.15,0.15]
+		"amplifier": return [-0.32,-0.16,0,0.16,0.32] if m.cycle%2==1 else [0]
+		"protector": return [-0.25,0,0.25]
+		"scout": return [-0.11,0,0.11] if m.cycle%2==1 else [0]
+		"bulwark","binder": return [-0.22,0,0.22]
+	return [0]
+
 func deploy(g,boss):
 	if g.wave in [5,10]:
 		boss.energy_shield_max=boss.max*(0.26 if g.wave==5 else 0.22)
@@ -46,6 +82,7 @@ func create(g,boss,role,i,source=null):
 	unit.armor=0.18 if role in ["bulwark","jailer","protector"] else 0
 	unit.armored=false
 	unit.max=boss.max*{"portal":0.065,"wisp":0.038,"bulwark":0.31,"jailer":0.29,"protector":0.245,"healer":0.22,"amplifier":0.23}.get(role,0.245)
+	if role not in ["portal","wisp"]: unit.max*=1.24
 	unit.life=unit.max
 
 func portal(g,boss):
@@ -75,13 +112,13 @@ func support(g,m,boss):
 			if m.charges<=0 or boss.life>=boss.max: return
 			m.charges-=1
 			boss.life=minf(boss.max,boss.life+boss.max*0.01)
-		"jailer","bulwark","protector": boss.guard_time=2.0
-		"scout","drone","ghost": boss.boost_time=2.0
-		"amplifier": boss.boost_time=3.0
+		"jailer","bulwark","protector": boss.guard_time=2.45
+		"scout","drone","ghost": boss.boost_time=2.55
+		"amplifier": boss.boost_time=3.4
 		"binder":
 			for other in g.mobs:
 				if other.get("role")=="portal":
-					other.block=1.6
+					other.block=1.95
 					m.channel=0.85
 					return
 			boss.boost_time=1.8
@@ -108,7 +145,7 @@ func tick(g,m,dt):
 	m.support-=dt
 	if boss!=null and m.support<=0:
 		support(g,m,boss)
-		m.support=6.0 if m.role=="healer" else 7.5
+		m.support=5.6 if m.role=="healer" else 6.6
 	if m.cd>0.85:
 		var dir=m.p.direction_to(g.pos)
 		var d=m.p.distance_to(g.pos)
@@ -119,24 +156,34 @@ func tick(g,m,dt):
 		if boss!=null and m.role in ["jailer","bulwark"]:
 			var intercept=boss.p+boss.p.direction_to(g.pos)*112
 			travel=m.p.direction_to(intercept)*minf(1,m.p.distance_to(intercept)/36)+travel*0.26
-		if m.role=="ghost":
+		if m.role in ["ghost","scout","drone"]:
 			travel+=g.player_vel.normalized()*0.72
+		if boss!=null and m.role in ["healer","amplifier","protector","binder"]:
+			var anchor=boss.p+boss.p.direction_to(g.pos).rotated({"healer":2.7,"amplifier":-1.42,"protector":0.45,"binder":1.66}[m.role])*152
+			if m.role=="binder":
+				for other in g.mobs:
+					if other.get("role")=="portal": anchor=other.p+other.p.direction_to(g.pos)*82
+			travel=travel*0.52+m.p.direction_to(anchor)*minf(1,anchor.distance_to(m.p)/100)
 		var speed={"bulwark":56,"jailer":65,"scout":135,"ghost":130,"drone":118}.get(m.role,86)
 		m.p=(m.p+travel.limit_length(1)*speed*dt*(0.6 if g.is_slowed(m) else 1.0)).clamp(Vector2(50,102),Vector2(g.WORLD_W-50,g.WORLD_H-90))
 		return
 	if m.attack=="":
+		if boss!=null and boss.attack in ["press","gate","half","split","tide","lanes"]:
+			m.cd=1.0
+			return
 		m.attack="lock"
 		m.aim=g.pos
 		if m.role in ["scout","ghost","drone"]: m.aim+=g.player_vel.limit_length(210)*0.55
 	if m.cd>0: return
 	if m.role in ["jailer","ghost"]:
-		if g.pos.distance_to(m.aim)<54: g.hurt(16 if m.role=="ghost" else 13,m)
+		if g.pos.distance_to(m.aim)<54: g.hurt(19 if m.role=="ghost" else 16,m)
 		g.bursts.append({"p":m.aim,"r":54,"t":0.26,"max":0.26})
 	else:
 		var dir=m.p.direction_to(m.aim)
-		for angle in ([-0.22,0,0.22] if m.role in ["bulwark","binder"] else [0]):
-			g.bullets.append({"p":m.p,"owner":m,"energy":true,"v":dir.rotated(angle)*205,"life":3.4,"damage":11+g.wave*0.2})
+		for angle in angles(m):
+			g.bullets.append({"p":m.p,"owner":m,"energy":true,"v":dir.rotated(angle)*205,"life":3.4,"damage":13+g.wave*0.26})
 	m.attack=""
+	m.cycle+=1
 	m.recoil=0.22
 	g.boss_art.cue(g,"link")
 	m.block=1.25 if m.role=="bulwark" else 0.8
@@ -175,7 +222,7 @@ func draw(g,m):
 				g.draw_arc(m.aim,maxf(1,54*m.cd/0.85),0,TAU,32,g.WHITE,2)
 			else:
 				var dir=p.direction_to(m.aim)
-				for a in ([-0.22,0,0.22] if m.role in ["bulwark","binder"] else [0]):
+				for a in angles(m):
 					g.draw_dashed_line(p,p+dir.rotated(a)*minf(420,p.distance_to(m.aim)+60),Color(c,0.72),1.5,6)
 		if m.channel>0:
 			var boss=g.current_boss()
@@ -201,7 +248,7 @@ func draw(g,m):
 			g.draw_arc(p,14,t*5,t*5+4,16,g.WHITE,2)
 		else: g.boss_art.draw(g,m)
 	var r=radius(m)+8
-	if m.block>0 or (m.age<6.5 and m.role not in ["portal","wisp"]): g.draw_arc(p,r,0,TAU,8,g.BLUE,1.5)
+	if m.block>0 or (m.age<7.5 and m.role not in ["portal","wisp"]): g.draw_arc(p,r,0,TAU,8,g.BLUE,1.5)
 	g.rect(p.x-21,p.y+r,42,4,g.DARK)
 	g.rect(p.x-20,p.y+r+1,40*m.life/m.max,2,c)
 	g.label(p.x,p.y+r+19 if p.y-g.cam.y<80+r else p.y-r-6,NAMES[m.role],11,c,0.5)

@@ -14,7 +14,7 @@ func check():
 	g.save_path="user://unused_test_profile.cfg"
 	root.add_child(g)
 	g.test_mode=true
-	assert(g.icons.size()+3==g.LOOT.size())
+	assert(g.icons.size()+7==g.LOOT.size())
 	for id in [10,11,12]: assert(g.kit.ART[id].size()==12)
 	for texture in g.icons+[g.cargo_art]:
 		assert(texture!=null and texture.get_size()==Vector2(128,128))
@@ -133,7 +133,7 @@ func check():
 			assert(item in g.STANDARD_POOL)
 	g.offer_weapon(3)
 	press(g,KEY_1)
-	assert(g.weapons==[3,1] and is_equal_approx(g.weapon_damage(3,1),57*0.93))
+	assert(g.weapons==[3,1] and is_equal_approx(g.weapon_damage(3,1),29*0.93))
 	g.offer_weapon(4)
 	press(g,KEY_2)
 	assert(g.weapons==[3,4])
@@ -143,9 +143,9 @@ func check():
 		g.mobs.back().life=500
 		g.mobs.back().p=g.pos+offset
 	g.combat(0.01)
-	assert(g.shots.size()==1 and g.beams.size()==1 and is_equal_approx(g.mobs[0].life,500-57*0.93))
+	assert(g.shots.size()==1 and g.beams.size()==1 and is_equal_approx(g.mobs[0].life,500-29*0.93))
 	for i in 6: g.tick(0.04,Vector2.ZERO)
-	assert(g.mobs[0].life<500-57*0.93 and g.mobs[1].life<500 and g.mobs[2].life==500)
+	assert(g.mobs[0].life<500-29*0.93 and g.mobs[1].life<500 and g.mobs[2].life==500)
 	assert(g.bursts.front().plasma)
 	for w in [5,10,15,20]:
 		g.start()

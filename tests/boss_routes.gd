@@ -26,7 +26,7 @@ func check():
 					g.safe=0
 					g.pos=q
 					f.release(g)
-					assert(g.hp==(79.2 if f.contains(q) else 100))
+					assert(g.hp==(100-g.boss_damage(16) if f.contains(q) else 100))
 			g.hp=100
 			g.safe=0
 			g.pos=p
@@ -35,7 +35,7 @@ func check():
 			assert(not f.contains(g.pos) and g.pos.x>=30 and g.pos.x<=1410)
 			g.safe=0
 			f.update(g,0.05,g.pos)
-			assert(g.hp==79.2)
+			assert(g.hp==100-g.boss_damage(16))
 	print("Gate OK")
 	g.start()
 	g.wave=20
@@ -96,6 +96,7 @@ func check():
 	for i in 23:
 		g.tick(0.05,Vector2.ZERO)
 		assert(boss.attack=="" and g.hp==100)
+	boss.used_casts=["dash","summon","split","spiral","surge"]
 	g.tick(0.1,Vector2.ZERO)
 	assert(boss.attack=="tide")
 	g.pos=boss.route[2]

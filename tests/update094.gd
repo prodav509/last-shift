@@ -17,7 +17,7 @@ func check():
 	g.set_process(false)
 	seed(9401)
 	var spread={}
-	for id in 13:
+	for id in g.STANDARD_POOL:
 		var low=INF
 		var high=0.0
 		for i in 80:
@@ -37,12 +37,12 @@ func check():
 				assert(g.saw_count()<=4 and g.saw_radius()<=100 and g.coil_targets()<=10 and g.kit.ratio(g)<=0.95)
 			assert(not g.can_offer_item(id))
 			assert(g.item_bonus_lines(id).size()<=7)
-			var stat=[g.pickup_radius(),g.ice_radius(),g.item_stat_rows(2)[0].current,g.attack_pace(),g.item_stat_rows(4)[1].current,g.cap,g.item_stat_rows(6)[0].current,g.base_damage(3,1),g.rail_speed(),g.bonus("recharge"),g.kit.pulse_radius(g),g.kit.acid(g),g.kit.cooldown(g)][id]
+			var stat=[g.pickup_radius(),g.ice_radius(),g.item_stat_rows(2)[0].current,g.attack_pace(),g.item_stat_rows(4)[1].current,g.cap,g.item_stat_rows(6)[0].current,g.base_damage(3,1),0.0,g.bonus("recharge"),g.kit.pulse_radius(g),g.kit.acid(g),g.kit.cooldown(g),g.build.radius(g),g.build.power(g),g.build.reduction(g),g.build.distance(g)][id]
 			low=minf(low,stat)
 			high=maxf(high,stat)
 		assert(high>low,str([id,high,low]))
 		spread[id]=[low,high]
-	print("20,800 rolls ",spread)
+	print("24,000 rolls ",spread)
 	for pair in g.SYNERGIES:
 		g.start()
 		for n in 5:

@@ -31,7 +31,7 @@ func check():
 	g.gear[0]=1; assert(is_equal_approx(g.pickup_radius(),94.0*1.10*1.10))
 	g.gear[0]=2; assert(is_equal_approx(g.pickup_radius(),124.0*1.10*1.10))
 	# 2. Клик по любой строке инвентаря и правильные единицы.
-	quiet(g,1); g.gear=[3,4,5,6,7,8,10,1,1,9,0,0,0]; g.perks={"stride":2,"sprint":1,"frost":1}; g.gear[0]=5
+	quiet(g,1); g.gear=[3,4,5,6,7,8,10,0,0,9,0,0,0,0,0,0,0]; g.perks={"stride":2,"sprint":1,"frost":1}; g.gear[0]=5
 	g.inventory_open=true; g.inventory_cursor=0
 	for idx in [4,9,6,2,0]:
 		click(g,g.ui.category(0 if idx in g.COMBAT_ITEMS else 1).get_center())
@@ -124,7 +124,7 @@ func check():
 	g.update_module_notice(g.MODULE_NOTICE_TIME+0.1); assert(g.module_current.is_empty())
 	# Интеграция с мастерской: разблокировка идёт в отдельную очередь, не в лут-карточку.
 	g.start(); g.loot_feed.clear(); g.module_notices.clear(); g.module_current={}
-	g.workshop.owned=[0,0,0]; g.workshop.active=[0,0,0]; g.workshop.gun=0; g.workshop.unlock(g,2,"ТЕСТ")
+	g.workshop.owned=[0,0,0,0,0]; g.workshop.active=[0,0,0,0,0]; g.workshop.gun=0; g.workshop.unlock(g,2,"ТЕСТ")
 	assert(g.loot_feed.is_empty() and g.loot_current.is_empty())
 	g.workshop.show_rewards(g); assert(g.module_current["id"]==0 and g.module_current["part"]==2 and g.loot_feed.is_empty())
 	g.queue_redraw(); await process_frame
@@ -136,4 +136,4 @@ func check():
 	print("0.8.2 OK")
 	quit(0)
 func workshop_reset(w):
-	w.owned=[0,0,0]; w.active=[0,0,0]; w.rewards=[]; w.preview_part=-1; w.preview_gun=-1
+	w.owned=[0,0,0,0,0]; w.active=[0,0,0,0,0]; w.rewards=[]; w.preview_part=-1; w.preview_gun=-1

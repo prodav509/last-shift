@@ -31,7 +31,7 @@ func check():
 	w.owned[0]|=1; w.active[0]|=1; g.hero=0
 	g.start()
 	# 2. Лимит 20 и отсутствие максимальных предметов в предложениях.
-	assert(g.MAX_LEVEL==20 and g.COMBAT_ITEMS==[1,2,4,g.SHIELD,10,11,12])
+	assert(g.MAX_LEVEL==20 and g.COMBAT_ITEMS==[1,2,4,g.SHIELD,10,11,12,13,14,15,16])
 	g.start(); g.left=0; g.mobs.clear(); g.note_time=0.0
 	g.gear[6]=19
 	assert(g.can_offer_item(6) and g.add_item_rank(6,3)==1 and g.gear[6]==20)
@@ -53,14 +53,14 @@ func check():
 	for idx in [1,2,4,g.SHIELD]: g.gear[idx]=0
 	assert(g.combat_count()==0)
 	for idx in g.COMBAT_ITEMS.slice(0,4): assert(g.add_item_rank(idx,1)==1)
-	assert(g.combat_count()==4 and g.COMBAT_ITEMS.size()==7)
+	assert(g.combat_count()==4 and g.COMBAT_ITEMS.size()==11)
 	for idx in g.COMBAT_ITEMS: assert(g.can_offer_item(idx)==(g.gear[idx]>0))
 	for idx in [10,11,12]: assert(g.add_item_rank(idx,1)==0)
 	# 4. Инвентарь: базовый, текущий и суммарный прирост.
 	g.start(); g.gear[6]=10; g.perks.clear()
 	var rows=g.item_stat_rows(6)
-	assert(rows[0]["label"]=="Скорость движения" and is_equal_approx(rows[0]["base"],10.0) and is_equal_approx(rows[0]["current"],100.0) and is_equal_approx(rows[0]["gain"],90.0))
-	assert(g.stat_text(rows[0]["base"],rows[0]["unit"])=="+10 px/с" and g.stat_text(rows[0]["current"],rows[0]["unit"])=="+100 px/с")
+	assert(rows[0]["label"]=="Скорость движения" and is_equal_approx(rows[0]["base"],8.0) and is_equal_approx(rows[0]["current"],80.0) and is_equal_approx(rows[0]["gain"],72.0))
+	assert(g.stat_text(rows[0]["base"],rows[0]["unit"])=="+8 px/с" and g.stat_text(rows[0]["current"],rows[0]["unit"])=="+80 px/с")
 	g.gear[g.SHIELD]=5; g.perks["plating"]=2; g.perks["ward"]=1; g.perks["recharge"]=2
 	var sr=g.item_stat_rows(g.SHIELD)
 	assert(sr[1]["current"]==10 and sr[2]["current"]==4)
@@ -86,7 +86,7 @@ func check():
 	g.begin_wave(); assert(g.shield==g.shield_max())
 	# 6. Громила: меньше и слабее, доля ниже; дальняя атака с упреждением, затем фиксируется и уклониема.
 	assert(g.BRUTE_BASE_HP==126.0)
-	g.start(); g.wave=11; g.spawn(4); assert(is_equal_approx(g.mobs.back().life,g.BRUTE_BASE_HP*g.wave_health_scale(11)))
+	g.start(); g.wave=11; g.spawn(4); assert(is_equal_approx(g.mobs.back().life,g.BRUTE_BASE_HP*g.wave_health_scale(11)*1.166))
 	assert(is_equal_approx(g.brute_chance(),0.05))
 	g.wave=20; assert(is_equal_approx(g.brute_chance(),0.095) and g.brute_chance()<0.24)
 	g.wave=10; assert(g.brute_chance()==0.0)

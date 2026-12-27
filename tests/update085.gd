@@ -38,7 +38,7 @@ func check():
 	assert(not g.loot_current.is_empty() and g.loot_current["type"]=="unique")
 	# Переход уровня оружия — только справа; в описании снизу его уже нет.
 	assert(g.weapon_loot_bonus(0,1,2,false).find("Ур.")==-1)
-	assert(g.weapon_loot_bonus(0,1,2,false).contains("Темп +15%"))
+	assert(g.weapon_loot_bonus(0,1,2,false).contains("Темп +11,5%"))
 	g.start(); g.wave=7; g.spawn(0); g.hit(g.mobs.back(),99999); g.drops.clear(); g.level_choices=[0,1,2]; g.offers=[["pull"],[],[]]
 	g.gear[0]=4; g.choose_item(0); assert(g.gear[0]==5 and g.loot_feed.is_empty())
 	# 4. Магнит: весь радиус притяжения ×1.10, бонус монет/опыта не изменён.
@@ -71,7 +71,7 @@ func check():
 	g.wave=14; var c14=g.mob_contact_damage(0); var b14=g.mob_bullet_damage(14)
 	g.wave=15; var c15=g.mob_contact_damage(0); var b15=g.mob_bullet_damage(15)
 	assert(c14>c10 and c15>c14 and b14>=b10 and b15>b14)
-	assert(g.BOSS_DAMAGE_BUFF[5]==1.27 and g.BOSS_ATTACK_INTERVAL_P1==2.052 and g.BOSS_HEALTH_BUFF[5]==1.49)
+	assert(g.BOSS_DAMAGE_BUFF[5]==1.34 and g.BOSS_ATTACK_INTERVAL_P1==2.052 and g.BOSS_HEALTH_BUFF[5]==1.64)
 	# Полосовая атака Тарана: усиленная телеграмма рисуется без ошибок.
 	g.start(); g.left=0; g.mobs.clear(); g.gun=999.0; g.wave=10; g.spawn(3)
 	var tarant=g.mobs[0]; tarant.attack="lanes"; tarant.aim=g.pos; tarant.cd=0.55

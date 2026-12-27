@@ -108,7 +108,6 @@ func draw_gate(g,progress):
 	var edge=g.CYAN if active else tint
 	for z in zones:
 		var y=z.end.y if z.position.y==0 else z.position.y
-		var d=signf(opening.y-y)
 		g.draw_rect(z,Color("19364a") if active else Color(g.RED,0.18+0.23*progress))
 		g.draw_rect(z.grow(-1.5),edge,false,3)
 		if active:
@@ -120,17 +119,7 @@ func draw_gate(g,progress):
 			var width=50*progress
 			for x in [opening.x-50,opening.x+50-width]:
 				g.draw_rect(Rect2(x,z.position.y,width,z.size.y),Color(tint,0.32))
-		for i in range(20,int(z.size.y)-10,44):
-			var q=Vector2(opening.x,y-d*(i+12*(1-progress)))
-			for side in [-1,1]:
-				g.draw_line(q,q+Vector2(18*side,-d*10),edge,4)
 		g.draw_line(Vector2(opening.x-52,y),Vector2(opening.x+52,y),g.WHITE,4)
-	var gap=Rect2(opening-Vector2(52,68),Vector2(104,136))
-	g.draw_rect(gap,Color(g.CYAN,0.13))
-	for s in [-1,1]:
-		var a=opening+Vector2(42*s,0)
-		g.draw_line(a,a+Vector2(-10*s,7),g.CYAN,3)
-		g.draw_line(a,a+Vector2(-10*s,-7),g.CYAN,3)
 
 func gate_timer(g):
 	if kind!="gate": return
@@ -168,24 +157,11 @@ func draw(g):
 			continue
 		g.draw_rect(zone,Color(tint,0.8 if active else alpha))
 		g.draw_rect(zone,tint,false,2)
-		if kind=="press":
-			for i in range(int(zone.position.y)+18,int(zone.end.y),34):
-				var center=Vector2(zone.get_center().x,i)
-				var d=signf(opening.x-center.x)
-				for s in [-1,1]:
-					g.draw_line(center+Vector2(d*6,0),center+Vector2(-d*6,s*7),tint if not active else g.DARK,3)
-		else:
+		if kind!="press":
 			var y=zone.get_center().y if kind=="split" else zone.get_center().y+direction*zone.size.y*(progress-0.5)
 			g.draw_line(Vector2(zone.position.x,y),Vector2(zone.end.x,y),tint,3)
 	if not active:
-		var anchor=opening-Vector2(0,65)
-		if anchor.y<g.cam.y+85 or absf(anchor.y-g.pos.y)<42:
-			anchor=opening+Vector2(0,74)
-		anchor=anchor.clamp(g.cam+Vector2(95,85),g.cam+Vector2(g.VIEW_W-95,g.VIEW_H-116))
-		if absf(anchor.y-g.pos.y)<44 and absf(anchor.x-g.pos.x)<120:
-			anchor.x=g.pos.x+(142 if g.pos.x<g.cam.x+g.VIEW_W/2 else -142)
+		var anchor=g.cam+Vector2(g.VIEW_W/2,80)
 		g.draw_rect(Rect2(anchor-Vector2(88,19),Vector2(176,37)),Color(g.DARK,0.92))
 		g.label(anchor.x,anchor.y+1,CAPTION[kind]+"  %.1f"%clock,14,tint,0.5)
 		g.draw_line(anchor+Vector2(-80,10),anchor+Vector2(-80+160*progress,10),tint,3)
-		if g.wave==20: return
-		g.draw_arc(opening,26,0,TAU,32,g.CYAN,2)

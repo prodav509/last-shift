@@ -10,7 +10,7 @@ func check():
 	root.add_child(g); g.set_process(false)
 	# 1. Выделенный столбец «Сейчас» и отсутствие двойного плюса.
 	quiet(g)
-	g.gear=[5,5,5,5,5,5,5,0,0,5,0,0,0]
+	g.gear=[5,5,5,5,5,5,5,0,0,5,0,0,0,0,0,0,0]
 	var radius_rows=g.item_stat_rows(1)
 	assert(radius_rows[0]["unit"]=="radius" and radius_rows[0]["gain"]>0)
 	for row in radius_rows:
@@ -71,15 +71,15 @@ func check():
 	# 7. Синергии: автоматическое включение на 5+5, уведомление и эффекты.
 	quiet(g); g.add_item_rank(1,5); g.add_item_rank(2,5)
 	assert(g.synergy_active("storm") and g.synergy_notice.name=="Ледяная молния" and g.synergy_notice_time>0.0)
-	assert(g.SYNERGIES.size()==7)
-	g.weapons=[-1,-1]; g.gear=[0,5,5,0,0,0,0,0,0,0,0,0,0]; g.perks.clear(); g.zap=0.0; g.left=0; g.wave=7; g.spawn(0); g.mobs[0].p=g.pos+Vector2(240,0); var frost_target=g.mobs[0]
+	assert(g.SYNERGIES.size()==8)
+	g.weapons=[-1,-1]; g.gear=[0,5,5,0,0,0,0,0,0,0,0,0,0,0,0,0,0]; g.perks.clear(); g.zap=0.0; g.left=0; g.wave=7; g.spawn(0); g.mobs[0].p=g.pos+Vector2(240,0); var frost_target=g.mobs[0]
 	g.combat(0.01); assert(g.zap>0.0 and float(frost_target.get("frost_stun",0.0))>0.0)
 	g.queue_redraw(); await process_frame
 	quiet(g); g.gear[4]=5; g.gear[6]=5; g.perks.clear(); g.active_synergies.clear(); g.refresh_synergies(); assert(g.synergy_active("whirl"))
 	g.saw=100.0; g.zap=100.0; g.ice_cd=100.0; g.back_item=""; g.cooldown=[0,0,0,0,0]
 	var a0=g.saw_angle; g.combat(0.1); var whirl_delta=g.saw_angle-a0
 	g.active_synergies["whirl"]=false; g.saw=100.0; g.zap=100.0; g.ice_cd=100.0; var a1=g.saw_angle; g.combat(0.1); var plain_delta=g.saw_angle-a1
-	assert(whirl_delta>plain_delta*1.2)
+	assert(is_equal_approx(whirl_delta,plain_delta*1.18))
 	quiet(g); g.add_item_rank(g.SHIELD,5); g.add_item_rank(5,5); assert(g.synergy_active("regen"))
 	g.cap=200; g.hp=100; g.shield=g.shield_max(); g.wave=2; g.left=0; g.mobs.clear(); g.drops=[[g.pos,1,0.0]]; g.safe=100.0
 	g.tick(0.016,Vector2.ZERO); var regen_gain=g.hp-100.0

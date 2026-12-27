@@ -1,11 +1,6 @@
-extends SceneTree
+extends "res://tests/balance.gd"
 func _initialize():
 	call_deferred("check")
-func press(g,key):
-	var e=InputEventKey.new()
-	e.physical_keycode=key
-	e.pressed=true
-	g._input(e)
 func click(g,at):
 	var e=InputEventMouseButton.new()
 	e.button_index=1
@@ -190,10 +185,10 @@ func check():
 	g.queue_redraw()
 	await process_frame
 	g.start()
-	for item in g.LOOT.size():
+	for item in g.STANDARD_POOL:
 		g.gear[item]+=1
 		var text=g.loot_item_bonus(item,1)
-		assert(text.begins_with("+") and text.length()>5)
+		assert((item>=13 or text.begins_with("+")) and text.length()>5)
 	g.start()
 	# Опыт 0.6.2: отдельно от монет, слабее у обычных мобов, сильнее у опасных и растёт с волной.
 	var old_xp=[1.0,1.0,2.0,8.0,4.0]
@@ -402,12 +397,12 @@ func check():
 	for i in 10: g.tick(0.05,Vector2.ZERO)
 	assert(g.bullets.size()==1)
 	var shot=g.bullets[0]
-	assert(is_equal_approx(shot.v.length(),150.0) and shot.v.x<0 and shot["damage"]==10)
+	assert(is_equal_approx(shot.v.length(),150.0) and shot.v.x<0 and shot["damage"]==g.mob_bullet_damage())
 	assert(shooter.cd>3.0 and shooter.cd<=3.4)
 	for i in 60:
 		g.tick(0.05,Vector2.ZERO)
 		if g.hp<start_hp: break
-	assert(g.hp==start_hp-10 and g.bullets.is_empty() and g.safe>0)
+	assert(g.hp==start_hp-g.mob_bullet_damage() and g.bullets.is_empty() and g.safe>0)
 	g.start()
 	g.gear[1]=1
 	g.gear[2]=1
@@ -441,15 +436,10 @@ func check():
 	g.mobs=[{"kind":2,"p":g.pos+Vector2(60,0),"life":50.0,"max":50.0,"flash":0.0,"cd":1.2,"aim":g.pos}]
 	g.queue_redraw()
 	await process_frame
-	assert(g.HERO_IDLE.size()==12)
-	for row in g.HERO_IDLE: assert(row.length()==11)
-	var coats={}
-	for hi in 3:
-		var old_pal=g.hero_palette(hi)
-		assert(old_pal.size()==6 and old_pal[0]==g.DARK and old_pal[4]==g.CYAN and old_pal[5]==Color("977261"))
-		assert(old_pal[1]==g.HERO_COAT[hi] and old_pal[2]==g.HERO_COAT[hi].lightened(0.45) and old_pal[3]==Color("435466"))
-		coats[old_pal[1]]=true
-	assert(coats.size()==3)
+	assert(g.actors.heroes.size()==3 and g.actors.robots.size()==8 and g.actors.spirits.size()==5)
+	for hero in g.actors.heroes:
+		assert(hero.get_width()==176 and hero.get_height()>176)
+	assert(g.HERO_COAT[0]!=g.HERO_COAT[1] and g.HERO_COAT[1]!=g.HERO_COAT[2])
 	g.start()
 	assert(g.pos==Vector2(720,420) and g.cam.is_equal_approx(g.pos-Vector2(g.VIEW_W,g.VIEW_H)/2))
 	g.pos=Vector2(1410,762)
@@ -457,7 +447,7 @@ func check():
 	assert(g.cam.is_equal_approx(Vector2(g.WORLD_W-g.VIEW_W,g.WORLD_H-g.VIEW_H)))
 	g.pos=Vector2(30,88)
 	g.update_camera()
-	assert(g.cam==Vector2.ZERO)
+	assert(g.cam==Vector2(0,-54))
 	g.pos=Vector2(720,420)
 	g.update_camera()
 	assert(g.BOXES.size()==12)
@@ -501,7 +491,7 @@ func check():
 	assert(g.hero==1)
 	click(g,Vector2(200,456))
 	assert(g.mode=="run" and g.hero==1)
-	assert(g.cap==100 and g.hp==100 and g.gear.count(0)==13)
+	assert(g.cap==100 and g.hp==100 and g.gear.count(0)==17)
 	g.queue_redraw()
 	await process_frame
 	# Сохранение прогресса: убийства и победа над боссом 10-й волны переживают перезапуск.
@@ -609,7 +599,7 @@ func check():
 	g.combat(0.01)
 	assert(rifle_buffed.life==100.0 and g.shots.size()==1)
 	assert(is_equal_approx(g.shots[0].damage,(4.4+0.55*1)*0.93))
-	assert(is_equal_approx(g.gun,0.15/(1.0+0.11*2+0.032)))
+	assert(is_equal_approx(g.gun,0.15/(1.0+0.09*2+0.032)))
 	# Рельсотрон: второй слот, пробитие линии, улучшение повтора и анимация.
 	g.record=0
 	g.boss10=false
@@ -688,7 +678,7 @@ func check():
 			assert(g.opened==purchases+1 and g.coins==0 and g.boxes.is_empty())
 		if not had_rail and g.rail_level==0:
 			assert(g.gear[7]==mods_before[0] and g.gear[8]==mods_before[1])
-	# После получения рельсотрона доступны оба эксклюзивных модуля.
+	# Улучшения рельсотрона приходят только из мастерской.
 	g.start()
 	g.mobs.clear()
 	g.effects.clear()
@@ -701,16 +691,16 @@ func check():
 			if item>=g.CHOICE_WEAPON: continue
 			assert(item>=0 and item<g.LOOT.size())
 			if item in [7,8]: mod_offers+=1
-	assert(mod_offers>0)
-	g.gear[7]=2
-	g.gear[8]=3
+	assert(mod_offers==0)
+	g.workshop.owned[3]=3
+	g.workshop.active[3]=3
 	for k in 3:
 		dummy(g,g.pos+Vector2(90+90*k,0))
 	g.combat(0.01)
-	var laser_rail_damage=41*0.93
+	var laser_rail_damage=29*1.15*0.93
 	assert(is_equal_approx(g.mobs[0].life,100.0-laser_rail_damage))
 	assert(is_equal_approx(g.mobs[1].life,100.0-laser_rail_damage))
-	assert(is_equal_approx(g.rail_cd,1.05/(1.032*(1.0+0.09*3.0))))
+	assert(is_equal_approx(g.rail_cd,1.05/(1.032*1.12)))
 	# Громила: появляется только с 11-й волны, доля растёт, удар по области можно переждать вне круга.
 	g.start()
 	g.wave=10
@@ -814,100 +804,38 @@ func check():
 	g.record=0
 	g.boss10=false
 	g.hero=0
-	seed(13)
-	g.start()
-	var bosses=0
-	var expected_kills=0
-	var last=0
-	var picks=0
-	var stalled=0
-	for i in 60000:
-		if g.wave!=last:
-			last=g.wave
-			expected_kills+=g.left+g.mobs.size()
-			print("wave ",last," hp ",g.hp," gear ",g.gear)
-			if last%5==0:
-				assert(g.mobs[0].kind==3 and g.intro==g.INTRO_SECONDS)
-				g._process(g.INTRO_SECONDS)
-				bosses+=1
-			g.queue_redraw()
-			await process_frame
-		var goal=Vector2(g.WORLD_W/2.0+400.0*cos(i*0.024),g.WORLD_H/2.0+180.0*sin(i*0.024))
-		var only_stragglers=false
-		if g.left==0 and not g.mobs.is_empty():
-			only_stragglers=true
-			for enemy in g.mobs:
-				if enemy.kind==3: only_stragglers=false
-		if only_stragglers and (g.mobs.size()<=3 or stalled>240):
-			var quarry=g.mobs[0]
-			for enemy in g.mobs:
-				if g.pos.distance_to(enemy.p)<g.pos.distance_to(quarry.p): quarry=enemy
-			goal=quarry.p+quarry.p.direction_to(g.pos)*125
-		if g.nearby_boss_chest()!=null: g.open_boss_chest(g.nearby_boss_chest())
-		if g.events.battery_waiting():
-			if not g.events.interact(g): goal=g.events.ground.back().p
-		if g.rest>0 and not g.boss_chests.is_empty(): goal=g.boss_chests[0]["p"]
-		elif g.rest>0 and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
-		elif g.rest>0 and not g.drops.is_empty():
-			var loot_target=g.drops[0][0]
-			for drop in g.drops:
-				if g.pos.distance_to(drop[0])<g.pos.distance_to(loot_target): loot_target=drop[0]
-			goal=loot_target
-		if g.nearby()!=null and g.coins>=g.price(): g.buy()
-		if g.crate_rank>0: g.choose_item(0)
-		if g.pending_weapon>=0: g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
-		var move_dir=g.pos.direction_to(goal)
-		if g.hp<g.cap*0.48 or only_stragglers:
-			var escape=Vector2.ZERO
-			for enemy in g.mobs:
-				var away=g.pos-enemy.p
-				var gap=away.length()
-				var margin=175.0 if g.hp<g.cap*0.48 else 90.0
-				if gap>0.01 and gap<margin: escape+=away/gap*(margin-gap)
-			if escape.length()>0.01: move_dir=(move_dir+escape.normalized()*1.35).normalized()
-		if g.core_phase2_active():
-			var boundary=g.CORE_SAFE_RECT.grow(-16)
-			var next=g.pos+move_dir*22
-			if not boundary.has_point(next):
-				move_dir=g.pos.direction_to(next.clamp(boundary.position,boundary.end))
-		g.tick(0.033,move_dir)
-		if only_stragglers: stalled+=1
-		else: stalled=0
-		while not g.level_choices.is_empty():
-			if g.rerolls>0 and not g.level_choices.has(g.SHIELD) and not g.level_choices.has(g.CHOICE_WEAPON+g.hero):
-				var old_cards=g.level_choices.duplicate()
-				press(g,KEY_R)
-				for new_card in g.level_choices: assert(not old_cards.has(new_card))
-			var offer=g.level_choices.duplicate()
-			assert(offer.size()==3 and offer[0]!=offer[1] and offer[0]!=offer[2] and offer[1]!=offer[2])
-			# Подбираем защиту, оружие и контроль в полном забеге.
-			for priority in [g.SHIELD,g.CHOICE_WEAPON+g.hero,g.CHOICE_WEAPON+3,2,1,6,5,4,3]:
-				if offer.has(priority):
-					g.choice_cursor=offer.find(priority)
-					break
-			var item=offer[g.choice_cursor]
-			if item>=g.CHOICE_WEAPON:
-				var wid=item-g.CHOICE_WEAPON
-				var had=g.weapons.has(wid)
-				var free=g.weapons.has(-1)
-				var old_rank=g.ranks[wid]
-				press(g,KEY_ENTER)
-				if g.pending_weapon>=0:
-					g.resolve_weapon(g.weapons.find(g.pending_weapon) if had else 2)
-				if had:
-					assert(g.ranks[wid]==old_rank+1)
-				elif free:
-					assert(g.weapons.has(wid) and g.ranks[wid]==max(1,old_rank))
-				else:
-					assert(not g.weapons.has(wid))
-			else:
-				var old=g.gear[item]
-				press(g,KEY_ENTER)
-				assert(g.gear[item]==old+1)
-			picks+=1
-		if g.mode!="run": break
+	g.workshop.read_profile(ConfigFile.new())
+	# Воспроизводим полное прохождение с уклонениями и случайными карточками.
+	dodge_enabled=true
+	var result=await simulate(g,0,4,"natural")
 	assert(g.level==1+picks)
 	print("boxes ",g.opened," coins ",g.coins," choices ",picks)
-	print("railgun level ",g.rail_level)
-	print(g.mode," kills ",g.kills," bosses ",bosses," ",g.death_cause)
-	quit(0 if g.mode=="won" and g.wave==20 and bosses==4 and g.kills>=expected_kills and picks>0 else 1)
+	print(g.mode," kills ",g.kills," bosses ",result.bosses," ",g.death_cause)
+	var passed=result.won and result.wave==20 and result.bosses==4 and g.build.keycard and g.build.gate==1 and picks>0
+	quit(0 if passed else 1)
+
+var picks=0
+func pick_upgrade(g):
+	var offer=g.level_choices.duplicate()
+	assert(offer.size()==3 and offer[0]!=offer[1] and offer[0]!=offer[2] and offer[1]!=offer[2])
+	g.choice_cursor=randi()%offer.size()
+	var item=offer[g.choice_cursor]
+	if item>=g.CHOICE_WEAPON:
+		var wid=item-g.CHOICE_WEAPON
+		var had=g.weapons.has(wid)
+		var free=g.weapons.has(-1)
+		var old_rank=g.ranks[wid]
+		press(g,KEY_ENTER)
+		if g.pending_weapon>=0:
+			g.resolve_weapon(g.weapons.find(g.pending_weapon) if had else 2)
+		if had:
+			assert(g.ranks[wid]==old_rank+1)
+		elif free:
+			assert(g.weapons.has(wid) and g.ranks[wid]==max(1,old_rank))
+		else:
+			assert(not g.weapons.has(wid))
+	else:
+		var old=g.gear[item]
+		press(g,KEY_ENTER)
+		assert(g.gear[item]==old+1)
+	picks+=1

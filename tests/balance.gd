@@ -24,6 +24,9 @@ func press(g,key):
 func pick_upgrade(g):
 	press(g,KEY_ENTER)
 
+func pick_crate(g):
+	g.choose_item(0)
+
 func simulate(g,index,seed_value,mode,preset=[]):
 	g.test_mode=true
 	g.record=RECORD[index]
@@ -77,7 +80,7 @@ func simulate(g,index,seed_value,mode,preset=[]):
 			var quarry=g.mobs[0]
 			for enemy in g.mobs:
 				if g.pos.distance_to(enemy.p)<g.pos.distance_to(quarry.p): quarry=enemy
-			goal=quarry.p
+			goal=quarry.p+quarry.p.direction_to(g.pos)*110
 		if g.nearby_boss_chest()!=null: g.open_boss_chest(g.nearby_boss_chest())
 		if g.rest>0 and not g.boss_chests.is_empty(): goal=g.boss_chests[0]["p"]
 		elif g.rest>0 and not g.drops.is_empty():
@@ -88,9 +91,25 @@ func simulate(g,index,seed_value,mode,preset=[]):
 		if upgrading:
 			if g.rest>0 and g.boss_chests.is_empty() and g.coins>=g.price() and g.boxes.size(): goal=g.boxes[0]
 			if g.nearby()!=null and g.coins>=g.price(): g.buy()
-			if g.crate_rank>0: g.choose_item(0)
+			if g.crate_rank>0: pick_crate(g)
 			if g.pending_weapon>=0:
 				g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
+		if g.events.battery_waiting():
+			if not g.events.interact(g): goal=g.events.ground.back().p
+		var boss=g.current_boss()
+		if dodge_enabled and boss!=null:
+			var radial=boss.p.direction_to(g.pos)
+			var radius=185 if g.hero==1 else 245
+			goal=boss.p+radial.rotated(0.44)*radius
+			goal=goal.clamp(Vector2(50,50),Vector2(1390,790))
+		if dodge_enabled:
+			var best=390
+			if g.hp<g.cap*0.78 and boss==null:
+				for heart in g.hearts:
+					var dist=g.pos.distance_to(heart.p)
+					if dist<best:
+						best=dist
+						goal=heart.p
 		var move_dir=g.pos.direction_to(goal)
 		# Живой игрок при опасном запасе здоровья отступает от ближайшей стаи,
 		# а не продолжает вслепую нарезать круг.
@@ -112,7 +131,56 @@ func simulate(g,index,seed_value,mode,preset=[]):
 				if enemy.kind==3 and enemy.attack in ["slam","mines","pulse"]:
 					var offset=g.pos-enemy.aim
 					if offset.length()<155: dodge+=offset.normalized()*2.2
+			for b in g.bullets:
+				if b.p.distance_to(g.pos)>105: continue
+				var miss=g.pos-Geometry2D.get_closest_point_to_segment(g.pos,b.p,b.p+b.v*0.43)
+				if miss.length()<24: dodge+=miss.normalized()*2.5
+			if boss!=null and (boss.attack=="dash" or boss.dash):
+				var side=g.pos-Geometry2D.get_closest_point_to_segment(g.pos,boss.p,boss.aim)
+				if side.length()<80: dodge+=side.normalized()*4
 			move_dir=(move_dir+dodge).normalized()
+			if g.fields.kind in ["press","gate","tide"]:
+				var delta=g.fields.opening-g.pos
+				if abs(delta.x)>27: move_dir=Vector2(sign(delta.x),0)
+				elif g.fields.kind=="gate" and abs(delta.y)>32: move_dir=Vector2(0,sign(delta.y))
+				elif g.fields.kind=="gate": move_dir=Vector2.ZERO
+				else: move_dir=Vector2(0,sign(move_dir.y))
+		if boss!=null and dodge_enabled:
+			if boss.attack in ["cross","lanes","mines"]:
+				for zone in g.attack_zones(boss):
+					if zone.grow(14).has_point(g.pos):
+						var away=g.pos-zone.get_center()
+						if boss.attack=="mines":
+							if away.length()>0.01: move_dir=away.normalized()
+						elif zone.size.x<zone.size.y: move_dir.x=1 if away.x>=0 else -1
+						else: move_dir.y=1 if away.y>=0 else -1
+				move_dir=move_dir.normalized()
+			if boss.attack=="sweep" and boss.p.distance_to(g.pos)<135: move_dir=boss.p.direction_to(g.pos)
+			if g.fields.kind in ["half","split"] and g.fields.contains(g.pos):
+				move_dir=g.pos.direction_to(g.fields.opening)
+			var danger=[]
+			for b in g.bullets:
+				if b.p.distance_to(g.pos)<125: danger.append(b)
+			if not danger.is_empty():
+				var score=-INF
+				var target=move_dir
+				for j in 12:
+					var dir=Vector2.RIGHT.rotated(TAU*j/12)
+					var value=dir.dot(move_dir)
+					for bullet in danger:
+						var rel=bullet.p-g.pos
+						var vel=bullet.v-dir*200
+						var gap=(rel+vel*clampf(-rel.dot(vel)/maxf(1,vel.length_squared()),0,0.34)).length()
+						value-=maxf(0,29-gap)*0.13
+					if value>score:
+						score=value
+						target=dir
+				move_dir=target
+		if g.core_phase2_active():
+			var boundary=g.CORE_SAFE_RECT.grow(-20)
+			var next=g.pos+move_dir*22
+			if not boundary.has_point(next): move_dir=g.pos.direction_to(next.clamp(boundary.position,boundary.end))
+		if g.gear[16]>0 and g.nearest(g.pos,62,[])!=null: g.build.dash(g,move_dir)
 		g.tick(0.033,move_dir)
 		if only_stragglers: stalled+=1
 		else: stalled=0

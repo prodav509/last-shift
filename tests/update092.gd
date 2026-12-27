@@ -71,7 +71,7 @@ func check():
 	g.start()
 	assert(g.rerolls==3 and g.bans==3 and not g.excluding)
 	for id in [1,2,4]: g.add_item_rank(id,1)
-	g.excluded=[10,11,12]
+	g.excluded=[10,11,12,13,14,15,16]
 	g.offer_crate(g.SHIELD,3)
 	g.choice_key(KEY_R)
 	assert(g.rerolls==3 and g.level_choices==[g.SHIELD])

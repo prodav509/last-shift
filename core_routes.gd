@@ -88,16 +88,3 @@ func intercept(b):
 		var near=Geometry2D.get_closest_point_to_segment(b.p,path[i],path[i+1])
 		if near.distance_to(b.p)<RADIUS+14: return true
 	return false
-
-func draw(g,m):
-	if not m.has("route"): return
-	var path=m.route
-	if m.attack!="":
-		for i in 2:
-			if path[i]!=path[i+1]:
-				g.draw_dashed_line(path[i],path[i+1],Color(g.CYAN,0.82),2,7)
-	var p=path[2]
-	g.draw_circle(p,RADIUS,Color(g.CYAN,0.16))
-	g.draw_arc(p,RADIUS,0,TAU,32,g.CYAN,2)
-	if m.attack!="":
-		g.draw_arc(p,RADIUS+4,-PI/2,-PI/2+TAU*(1-clampf(m.cd/m.windup,0,1)),36,g.WHITE,2)

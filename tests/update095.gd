@@ -23,10 +23,10 @@ func check():
 
 	# 1. Обычные враги слегка усилены с первой волны; скорость и число не разогнаны.
 	fresh(); g.wave=1
-	assert(g.mob_contact_damage(0)==13 and g.mob_contact_damage(1)==10 and g.mob_contact_damage(2)==21)
-	assert(g.mob_contact_damage(3)>g.mob_contact_damage(2) and g.mob_contact_damage(4)==18)
+	assert(g.mob_contact_damage(0)==15 and g.mob_contact_damage(1)==12 and g.mob_contact_damage(2)==23)
+	assert(g.mob_contact_damage(3)>g.mob_contact_damage(2) and g.mob_contact_damage(4)==21)
 	assert(g.mob_pressure_damage(6)==0 and g.mob_pressure_damage(7)==1 and g.mob_pressure_damage(11)==2 and g.mob_pressure_damage(15)==3)
-	g.spawn(0); var runner=g.mobs.back(); assert(is_equal_approx(runner.max,20.0*g.wave_health_scale(1)))
+	g.spawn(0); var runner=g.mobs.back(); assert(is_equal_approx(runner.max,20.0*1.106*g.wave_health_scale(1)))
 	# Плавный рост здоровья: ранняя и поздняя волны монотонно растут, поздняя заметнее.
 	var h1=g.wave_health_scale(1)
 	var h9=g.wave_health_scale(9)
@@ -52,9 +52,9 @@ func check():
 	for m in g.mobs:
 		assert(m.trial and m.elite)
 		assert(is_equal_approx(m.max/m.life,1.0))
-		assert(is_equal_approx(m.damage_mult,1.30))
-		# elite ×1.55 и trial ×1.6 дают 2.48 базового запаса.
-		assert(is_equal_approx(m.max, trial_base[m.kind]*g.wave_health_scale(1)*1.55*1.6))
+		assert(is_equal_approx(m.damage_mult,1.392))
+		# Усиление волны, элиты и тотема применяется последовательно.
+		assert(is_equal_approx(m.max, trial_base[m.kind]*g.wave_health_scale(1)*1.106*1.72*1.706))
 	for m in g.mobs.duplicate(): g.hit(m,1e9)
 	assert(g.events.remaining==0 and g.events.free.size()==1)
 

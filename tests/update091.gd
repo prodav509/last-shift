@@ -29,14 +29,14 @@ func check():
 	fresh()
 	var counts=[0,0,0,0]
 	for i in 30000:
-		var id=i%13
+		var id=g.STANDARD_POOL[i%g.STANDARD_POOL.size()]
 		var rolled=g.roll_bonus(id,true)
 		counts[rolled.size()]+=1
 		for k in rolled:
 			assert(g.ROLLS.has(k) and rolled.count(k)==1)
 	print("Bonuses ",counts)
 	assert(counts[0]==0 and abs(counts[1]-18000)<400 and abs(counts[2]-9000)<400 and abs(counts[3]-3000)<300)
-	for id in 13:
+	for id in g.STANDARD_POOL:
 		fresh()
 		g.rail_level=1
 		g.give_item(id,3,true)

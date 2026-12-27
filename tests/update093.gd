@@ -7,9 +7,9 @@ func check():
 	var g=load("res://warehouse.tscn").instantiate()
 	g.save_path="user://unused_093.cfg"; g.test_mode=true; g.mute=true
 	root.add_child(g); g.set_process(false)
-	# 1. Все 13 предметов: короткое базовое описание, чистые подписанные бонусы.
-	assert(g.LOOT.size()==13 and g.DESC.size()==13 and g.BONUS_POOLS.size()==13)
-	for i in 13:
+	# 1. Все 15 предметов: короткое базовое описание, чистые подписанные бонусы.
+	assert(g.LOOT.size()==17 and g.DESC.size()==17 and g.BONUS_POOLS.size()==17)
+	for i in g.STANDARD_POOL:
 		assert(g.DESC[i].length()>10 and g.DESC[i].length()<90)
 		assert(not g.DESC[i].contains(" px") and not g.DESC[i].contains("пикс") and not g.DESC[i].contains("п.п.") and not g.DESC[i].contains("урон льда"))
 	assert(g.DESC[1]=="Замедляет врагов на 32%.")
@@ -17,9 +17,9 @@ func check():
 		var spec=g.ROLLS[key]
 		assert(spec[0]>0 and spec[0]<=spec[1] and g.bonus_text({"key":key,"value":spec[0]}).length()>3)
 	# Итоговый уровень — в заголовке; строки бонусов не повторяют название предмета.
-	fresh(g); g.gear=[5,5,5,5,5,5,5,7,8,5,5,5,5]; g.rarities[1]=2
+	fresh(g); g.gear=[5,5,5,5,5,5,5,0,0,5,5,5,5,0,0,0,0]; g.rarities[1]=2
 	assert(g.item_heading(1)=="Кристалл • Уровень 5")
-	for i in 13:
+	for i in g.STANDARD_POOL:
 		var lines=g.item_bonus_lines(i); assert(lines.size()>0)
 		var all=""
 		for line in lines:
@@ -45,7 +45,7 @@ func check():
 	for line in g.item_bonus_lines(3):
 		if line.get("negative",false): clock_negative+=line.text
 		else: clock_positive+=line.text+" | "
-	assert(clock_positive.contains("Темп атак") and clock_positive.contains("60%"))
+	assert(clock_positive.contains("Темп атак") and clock_positive.contains("52%"))
 	assert(clock_negative.contains("Темп появления врагов") and clock_negative.contains("64%"))
 	# У Щита нет отдельного улучшения ёмкости; остаются запас и восстановление.
 	assert(not "plating" in g.BONUS_POOLS[g.SHIELD] and "recharge" in g.BONUS_POOLS[g.SHIELD])
@@ -66,7 +66,8 @@ func check():
 	assert(g.loot_current.get("special",false)==true and g.loot_current.rarity=="ЭПИЧЕСКИЙ" and g.loot_current.color==g.item_color(1))
 	assert(g.loot_current.keys.has("winter") and g.loot_current.keys.has("ice_damage"))
 	g.give_item(1,1,true,["winter"]); assert(g.bonus("winter")==2 and g.loot_current.get("special",false)==true)
-	seed(9301); var special_rolls=0; var plain_rolls=0
+	assert(not "winter" in g.roll_bonus(1,true))
+	fresh(g); seed(9301); var special_rolls=0; var plain_rolls=0
 	for i in 500:
 		var keys=g.roll_bonus(1,true); var any=false; for k in keys: if g.is_special_bonus(k): any=true
 		if any: special_rolls+=1
@@ -103,6 +104,6 @@ func check():
 	for i in 7: g.move_hero(0.05,Vector2.ZERO)
 	assert(g.boot_trail.size()<old_count)
 	var source=FileAccess.get_file_as_string("res://shift.gd")
-	assert(source.contains("func draw_boot_trail") and source.contains("equipment_pixels(boot"))
+	assert(source.contains("func draw_boot_trail") and FileAccess.get_file_as_string("res://actors.gd").contains("g.draw_boot_trail()"))
 	print("0.9.3 OK")
 	quit(0)
