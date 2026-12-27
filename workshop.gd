@@ -210,7 +210,7 @@ func draw(g):
 	g.label(36,33,"СКЛАД 07    /    ОРУЖЕЙНАЯ",13,g.CYAN)
 	g.label(34,68,"МАСТЕРСКАЯ",32,g.GOLD)
 	g.label(304,63,"Постоянные улучшения",16,g.GREY)
-	g.pause_button(BACK,"ESC   Назад",g.CYAN)
+	g.pause_button(BACK,"Назад",g.CYAN)
 	for i in 3:
 		var r=tab(i)
 		var sel=i==gun
@@ -229,7 +229,7 @@ func draw(g):
 		g.label(204,402,"Убей 150 врагов суммарно" if gun==1 else "Победи босса 10-й волны",17,g.WHITE,0.5)
 		g.label(657,272,"ОРУЖИЕ ЗАКРЫТО",28,g.GREY,0.5)
 		g.label(657,315,"Сначала открой героя, чтобы получать детали.",16,g.WHITE,0.5)
-		g.label(36,519,"A / D   Оружие       ESC   Назад",15,g.CYAN)
+		g.label(36,519,"Выберите оружие",15,g.CYAN)
 		return
 	g.draw_weapon_icon(gun,Vector2(204,234),1.0,12)
 	g.label(54,338,g.HERO[gun].to_upper(),18,g.GOLD)
@@ -261,5 +261,5 @@ func draw(g):
 		g.label(910,y+24,"ПРИМЕРКА" if testing else action,13,g.GOLD if testing else ((g.CYAN if on else g.GOLD) if known else g.GREY),1)
 		g.label(910,y+45,("Установлено" if on else "В наличии") if known else TASK[gun][i],13,g.WHITE if known else g.GREY,1)
 	g.label(36,490,"ЛКМ по закрытой детали — примерка без бонусов. Задания на одну смену. С 5-й волны шанс в ящике — %d%%."%roundi(CHANCE*100),14,g.GREY)
-	g.label(36,519,"A / D  Оружие    W / S  Деталь    ENTER  Установить/снять    F или ПКМ  Примерить",14,g.CYAN)
+	g.label(36,519,"Установите или снимите деталь — примерка доступна сразу",14,g.CYAN)
 	g.label(923,519,"Автосохранение",14,g.GREY,1)

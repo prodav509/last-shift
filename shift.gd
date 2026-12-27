@@ -4,19 +4,19 @@ var workshop=preload("res://workshop.gd").new()
 
 const LOOT = ["Магнит","Кристалл","Катушка","Часы","Пила","Аптечка","Турбина","Лазер","Импульсный модуль","Щит","Плазменный орб","Токсичная капсула","Отражатель"]
 const DESC = [
-	"Притягивает монеты и опыт. Первый уровень даёт +16 px до бонусов.",
-	"Замедляет на 32%. Для урона нужны шипы льда или катушка.",
-	"Молния бьёт до 10 врагов. На первом уровне до 3 целей.",
-	"За уровень +11% к темпу атак, но враги появляются на 16% чаще.",
-	"Бьёт всех в зоне вращения. Радиус от 60 до 100 px.",
-	"Лечит при сборе золота. От 85% здоровья лечение вдвое слабее.",
-	"Каждый уровень добавляет 10 px/с к скорости ходьбы.",
-	"Каждый уровень добавляет 5,58 урона лучу рельсотрона.",
-	"За уровень рельсотрон стреляет на 9% чаще.",
-	"+8 щита за уровень. Заряд возвращается через 5 с без урона.",
-	"Каждые 2,1 с поражает врагов вокруг героя. Базовый радиус 175 px.",
-	"Каждые 4 с создаёт облако. Яд действует раз в 0,5 с.",
-	"Раз в 3,6 с возвращает врагу от 31% до 95% потерянного здоровья."
+	"Притягивает монеты и опыт.",
+	"Замедляет врагов на 32%.",
+	"Молния перескакивает между врагами. До 10 целей.",
+	"Ускоряют атаки, но враги появляются чаще.",
+	"Бьёт всех врагов вокруг героя.",
+	"Лечит при сборе золота. При высоком здоровье лечение слабее.",
+	"Ускоряет передвижение героя.",
+	"Усиливает урон рельсотрона.",
+	"Ускоряет стрельбу рельсотрона.",
+	"Поглощает урон и восстанавливается после паузы.",
+	"Периодически поражает врагов вокруг героя.",
+	"Создаёт облако яда под выбранным врагом.",
+	"Возвращает часть урона атакующему."
 ]
 const HERO = ["Охранник","Грузчик","Наёмник"]
 const HERO_WEAPON = ["Пистолет","Дробовик","Автомат"]
@@ -268,6 +268,7 @@ var attack_kick = 0.0
 var hurt_anim = 0.0
 var moving = false
 var walk_phase = 0.0
+var boot_trail=[]
 
 const WEAPONS=["Пистолет","Дробовик","Автомат","Рельсотрон","Плазменная пушка"]
 const BLUE=Color("50acff")
@@ -277,6 +278,7 @@ const BOSS_HEALTH_BUFF={5:1.38,10:1.33,15:1.43,20:1.38}
 const BOSS_DAMAGE_BUFF={5:1.22,10:1.25,15:1.30,20:1.38}
 const BOSS_ENERGY_DAMAGE=10.0
 const BOSS_REWARD_WEIGHTS=[0.60,0.30,0.10]
+const BOSS_REWARD_ROLLS={"rare":0.30,"epic":0.10}
 const BACKPACK_ID="backpack_minigun"
 const BOSS_REWARD_TABLES={
 	5:["reserved_warden_1","plate",VEST_ID],
@@ -308,27 +310,27 @@ const BONUS_POOLS=[
 	["pull","extra"],["frost","ice_damage","ice_crit","slow"],
 	["volt","reach","links"],["haste","amplify"],
 	["teeth","saw_crit","spin","blade","orbit"],["heal","capacity","recovery"],
-	["stride","sprint"],["laser","rail_speed","rail_crit"],["cycle","pierce"],["plating","recharge"],
+	["stride","sprint"],["laser","rail_speed","rail_crit"],["cycle","pierce"],["recharge"],
 	["pulse","wave_radius","pulse_rate"],["acid","cloud","linger"],["mirror","reset"]
 ]
 const BONUS_LABELS={
-	"pulse":"Импульс наносит ещё 8 урона","wave_radius":"Радиус импульса +12 px","pulse_rate":"Импульсы на 10% чаще",
-	"acid":"Яд наносит ещё 3 урона за 0,5 с","cloud":"Радиус облака +9 px","linger":"Облако держится ещё 0,5 с",
-	"mirror":"Возвращает ещё 8% полученного урона врагу","reset":"Отражение срабатывает на 12% чаще",
-	"pull":"Базовый радиус сбора +10 px","extra":"На 10% больше монет и опыта",
-	"frost":"Радиус льда +12 px","ice_damage":"Шипы льда наносят ещё 8 урона","ice_crit":"Шанс крита льда +5%","slow":"Лёд замедляет ещё на 4%",
-	"volt":"Молния наносит ещё 8 урона","reach":"Дальность молнии +25 px","links":"Молния бьёт ещё 1 цель",
-	"haste":"Атаки на 8% чаще","amplify":"Каждый уровень часов ускоряет атаки ещё на 2%",
-	"teeth":"Пила наносит ещё 8 урона","saw_crit":"Шанс крита пилы +5%","spin":"Пилы вращаются на 15% быстрее","blade":"Ещё 1 пила","orbit":"Радиус вращения +5 px",
-	"heal":"Каждая монета лечит ещё 0,12 ОЗ","capacity":"Сразу +12 ОЗ и +12 к максимуму","recovery":"Новый уровень лечит ещё 6 ОЗ",
-	"stride":"Скорость ходьбы +9 px/с","sprint":"После удара скорость выше на 15%",
-	"laser":"Луч наносит ещё 9,3 урона","rail_speed":"Луч стреляет на 12% чаще","rail_crit":"Шанс крита луча +5%",
-	"plating":"Ёмкость щита +3","recharge":"За 20 убийств +2 к заряду щита",
-	"cycle":"Рельсотрон стреляет на 15% чаще","pierce":"Луч пробивает ещё 1 цель",
-	"accel":"Добыча летит к герою на 10% быстрее","ward":"Щит восстанавливается на 10% быстрее",
-	"bounce":"Отражение наносит ещё 4 урона","arc":"Катушка бьёт на 8% чаще",
-	"winter":"Лёд наносит ещё 2 урона за уровень","momentum":"Скорость ходьбы +3%",
-	"burst":"Каждые 10 убийств лечат 2 ОЗ","conduct":"Урон луча +4%","reserve":"Ещё 2 ОЗ и +2 к максимуму"
+	"pulse":"Урон +8","wave_radius":"Радиус +6,9%","pulse_rate":"Частота +10%",
+	"acid":"Урон +3","cloud":"Радиус +11,5%","linger":"Время действия +0,5 с",
+	"mirror":"Возврат урона +8%","reset":"Частота отражения +12%",
+	"pull":"Радиус подбора +12,8%","extra":"Монеты и опыт +10%",
+	"frost":"Радиус +11,1%","ice_damage":"Урон +8","ice_crit":"Шанс крита +5%","slow":"Замедление +4%",
+	"volt":"Урон +8","reach":"Дальность +9,8%","links":"Целей +1",
+	"haste":"Частота атак +8%","amplify":"Частота атак +2% за уровень",
+	"teeth":"Урон +8","saw_crit":"Шанс крита +5%","spin":"Скорость вращения +15%","blade":"Количество пил +1","orbit":"Радиус вращения +8,3%",
+	"heal":"Лечение за золото +0,12 ОЗ","capacity":"Запас ОЗ +12","recovery":"Лечение за уровень +6 ОЗ",
+	"stride":"Скорость передвижения +4,7%","sprint":"Скорость после удара +15%",
+	"laser":"Урон +9,3","rail_speed":"Частота стрельбы +12%","rail_crit":"Шанс крита +5%",
+	"plating":"Запас +3","recharge":"Заряд +2 за 20 убийств",
+	"cycle":"Частота стрельбы +15%","pierce":"Пробитие +1 цель",
+	"accel":"Скорость притяжения +10%","ward":"Восстановление +10%",
+	"bounce":"Урон отражения +4","arc":"Частота молнии +8%",
+	"winter":"+2 урона за уровень","momentum":"Скорость передвижения +3%",
+	"burst":"Лечение +2 ОЗ за 10 убийств","conduct":"Урон рельсотрона +4%","reserve":"Запас ОЗ +2"
 }
 const CRATE_EXTRA={
 	0:["accel"],1:["winter"],2:["arc"],3:["burst"],6:["momentum"],
@@ -427,6 +429,16 @@ var inventory_cursor=0
 
 func bonus(key):
 	return perks.get(key,0)
+
+func is_special_bonus(key):
+	for pool in CRATE_EXTRA.values():
+		if key in pool: return true
+	return false
+
+func keys_have_special(keys):
+	for key in keys:
+		if is_special_bonus(key): return true
+	return false
 
 func synergy_def(id):
 	for entry in SYNERGIES:
@@ -585,6 +597,7 @@ func start():
 	hurt_anim = 0.0
 	moving = false
 	walk_phase = 0.0
+	boot_trail.clear()
 	level_choices.clear()
 	choice_cursor = 0
 	pending_choices = 0
@@ -1113,6 +1126,14 @@ func roll_boss_reward(boss_wave,roll):
 	var table=BOSS_REWARD_TABLES[boss_wave]
 	return table[0 if roll<BOSS_REWARD_WEIGHTS[0] else (1 if roll<1.0-BOSS_REWARD_WEIGHTS[2] else 2)]
 
+func roll_boss_rewards(boss_wave,rare_roll,epic_roll):
+	# Обычная категория (60%) пока отложена. Редкая и эпическая проверяются независимо.
+	var table=BOSS_REWARD_TABLES[boss_wave]
+	var rewards=[]
+	if rare_roll<BOSS_REWARD_ROLLS.rare: rewards.append(table[1])
+	if epic_roll<BOSS_REWARD_ROLLS.epic: rewards.append(table[2])
+	return rewards
+
 func unlock_core():
 	if core_unlocked: return false
 	core_unlocked=true
@@ -1149,7 +1170,11 @@ func grant_boss_reward(id):
 func open_boss_chest(chest):
 	if not boss_chests.has(chest): return
 	boss_chests.erase(chest)
-	grant_boss_reward(roll_boss_reward(chest["wave"],randf()))
+	var rewards=roll_boss_rewards(chest["wave"],randf(),randf())
+	for id in rewards:
+		grant_boss_reward(id)
+	if rewards.is_empty():
+		notify("Сундук пуст • обычная награда ещё не добавлена",GREY)
 
 func weapon_color(id):
 	return RARITY_EPIC if id==3 else (BLUE if id==4 else RARITY_COMMON)
@@ -1252,6 +1277,7 @@ func give_item(item,rank,crate=false,preview=null):
 	apply_bonuses(keys)
 	enqueue_loot({
 		"type":"item","id":item,"name":LOOT[item],"color":item_color(item),"keys":keys,
+		"special":keys_have_special(keys),
 		"rarity":["","ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"][rarities[item]],
 		"badge":("Ур. %d"%gear[item]) if before==0 else ("Ур. %d → %d"%[before,gear[item]]),
 		"bonus":loot_item_bonus(item,actual),
@@ -2458,6 +2484,15 @@ func move_hero(dt,direction):
 	light*=1+0.03*bonus("momentum")
 	if kit.boots>0: light*=1.15
 	pos=(pos+direction*dt*light*(1+0.15*bonus("sprint") if safe>0 else 1.0)*(190.0+gear[6]*10.0+9*bonus("stride"))).clamp(Vector2(30,88),Vector2(WORLD_W-30,WORLD_H-78))
+	for trace in boot_trail.duplicate():
+		trace.life-=dt
+		if trace.life<=0.0: boot_trail.erase(trace)
+	if kit.boots>0 and "boots" in boss_trophies:
+		if boot_trail.is_empty() or boot_trail[0].p.distance_to(pos)>2.2:
+			boot_trail.push_front({"p":pos,"life":0.25})
+		else:
+			boot_trail[0].life=0.25
+		while boot_trail.size()>15: boot_trail.pop_back()
 
 func tick(dt,direction):
 	if intro>0: return
@@ -2743,8 +2778,30 @@ const RIGHT_ROWS=[
 	"...00000...","..0112110..","..11112110.","..022222220",
 	"..03330440.","..0330550..","..0011100..","..03111200.",
 	"..03031030.","..0003300.."]
+func draw_boot_trail():
+	if boot_trail.size()<2: return
+	for side in [-1.0,1.0]:
+		for i in range(boot_trail.size()-1,0,-1):
+			var a=boot_trail[i]; var b=boot_trail[i-1]
+			if a.p.distance_to(b.p)>46.0: continue
+			var flow=(b.p-a.p).normalized()
+			if flow==Vector2.ZERO: continue
+			var foot=flow.orthogonal()*side*5.5+Vector2(0,14.0)
+			var strength=clampf(b.life/0.25,0.0,1.0)
+			var pa=a.p+foot; var pb=b.p+foot
+			draw_line(pa,pb,Color("2fc5ea",0.07+0.16*strength),4.5+4.0*strength,true)
+			draw_line(pa,pb,Color("7fe6ff",0.16+0.38*strength),1.5+2.0*strength,true)
+			draw_line(pa,pb,Color("edfcff",0.08+0.30*strength),0.8+0.9*strength,true)
+		if not boot_trail.is_empty():
+			var newest=boot_trail[0]; var prev=boot_trail[mini(1,boot_trail.size()-1)]
+			var flow=(newest.p-prev.p).normalized()
+			if flow==Vector2.ZERO: flow=Vector2.RIGHT
+			var strength=clampf(newest.life/0.25,0.0,1.0)
+			draw_circle(newest.p+flow.orthogonal()*side*5.5+Vector2(0,14.0),5.5+3.5*strength,Color("5bdcff",0.13*strength))
+
 func worker(p,s):
 	var t=clock if mode=="menu" else anim_time
+	if mode!="menu" and "boots" in boss_trophies: draw_boot_trail()
 	var blend=0.0 if mode=="menu" else gait
 	var step=sin(walk_phase)*blend
 	var breath=sin(t*2.6+hero*0.9)*(1-blend)*0.32
@@ -2778,12 +2835,9 @@ func worker(p,s):
 		rect(x+4*u,y+7*u,6*u,5*u,Color("4e6781"))
 		rect(x+2*u,y+16*u,29*u,max(1.2,3*u),Color("94afbb"))
 		if mode!="menu" and "boots" in boss_trophies:
-			var jet=boot+Vector2(2*side,1)
-			equipment_pixels(jet,1,[".3333.","022220","035530","011110","065560"],CYAN if kit.boots>0 else BLUE,1)
+			# Модель ботинок остаётся на месте; энергия рисуется отдельным плавным следом под ногами.
 			if kit.boots>0:
-				var tail=jet+Vector2(0,5+2*sin(32*t+side))-player_vel.limit_length(300)*0.043
-				draw_line(jet+Vector2(0,2),tail,Color(CYAN,0.6),3)
-				draw_line(jet+Vector2(0,2),jet.lerp(tail,0.62),WHITE,1)
+				draw_arc(boot+Vector2(0,2),7.0+1.0*sin(t*9+side),0,TAU,14,Color("66dfff",0.55),1.3,true)
 	sprite(torso-Vector2(0,s),rows,pal,s)
 	if hero==0:
 		rect(torso.x+(2*look.x-0.5)*s,torso.y-5*s,s,s,WHITE)
@@ -3658,7 +3712,7 @@ func arena_hud():
 		label(480,29,"ВОЛНА  %02d / %d"%[wave,MAX_WAVES],21,WHITE,0.5)
 	label(635,28,"ВРАГИ   %02d"%(left+mobs.size()),15,GREY)
 	label(777,28,"%s М"%money(coins),18,GOLD)
-	label(942,28,"ESC   II",15,GREY,1)
+	label(942,28,"II",15,GREY,1)
 	if threat()>0: label(933,94,"УГРОЗА   %d / 10"%threat(),14,GOLD,1)
 	if rest>0: label(480,124,"Передышка   •   %d"%ceil(rest),18,GOLD,0.5)
 	if note_time>0:
@@ -3666,7 +3720,6 @@ func arena_hud():
 		rect(0,500,space,40,DARK)
 		var width=ThemeDB.fallback_font.get_string_size(notice,HORIZONTAL_ALIGNMENT_LEFT,-1,16).x
 		label(space/2,526,notice,mini(16,floori(16*(space-16)/maxf(1,width))),note_color,0.5)
-	if mode=="run": label(946,68,"H  —  УРОН",11,Color("7ba9bc"),1)
 	weapon_slots()
 	draw_loot_notice()
 	draw_module_notice()
@@ -3759,7 +3812,7 @@ func draw_equipment_slots(origin,small=false):
 
 func gun_stats(id,rank):
 	var interval=weapon_interval(id,attack_pace(),rank)
-	return "%.1f урона   /   %.2f с   /   %s пикс."%[weapon_damage(id,rank),interval,num(attack_range(id),2)]
+	return "%.1f урона   /   %.2f с   /   дальность %d%%"%[weapon_damage(id,rank),interval,roundi(attack_range(id)/AIM_RANGES[id]*100.0)]
 
 func weapon_offer():
 	var id=pending_weapon
@@ -3790,9 +3843,9 @@ func weapon_offer():
 		else: label(x,283,"Свободно",18,GREY,0.5)
 		if active:
 			var action="Отказаться" if slot==2 else ("Улучшить" if owned else "Заменить")
-			label(x,394,"[ %d ]   %s"%[slot+1,action],17,GOLD,0.5)
+			label(x,394,action,17,GOLD,0.5)
 		else: draw_rect(box,Color("06101abf"))
-	label(480,470,"1 / 2   Выбрать слот      •      3 / Esc   Отказаться      •      Игра на паузе",16,GREY,0.5)
+	label(480,470,"Игра на паузе",15,GREY,0.5)
 
 func item_card(i,x,y,w,h,have):
 	var tint=ITEM_COLORS[i]
@@ -3907,6 +3960,89 @@ func item_stat_rows(i):
 	if i in [7,8]: add.call("Бонус к урону луча",0,4*bonus("conduct"),"%")
 	return rows
 
+func signed_num(value,decimals=1,suffix=""):
+	return ("+" if value>=0.0 else "−")+num(absf(value),decimals)+suffix
+
+func item_heading(i):
+	return "%s • Уровень %d"%[LOOT[i],maxi(1,gear[i])]
+
+func item_bonus_lines(i):
+	# Короткие подписанные бонусы для инвентаря. Все линейные величины — в % от базы.
+	var n=maxi(1,gear[i]); var lines=[]
+	match i:
+		0:
+			var base=78.0*PICKUP_RADIUS_MULT*(1.1 if hero==0 else 1.0)
+			lines.append({"text":"Радиус подбора "+signed_num((pickup_radius()/base-1.0)*100.0,1,"%")})
+			if bonus("extra")>0: lines.append({"text":"Монеты и опыт +%d%%"%(10*bonus("extra"))})
+			if bonus("accel")>0: lines.append({"text":"Скорость притяжения +%d%%"%(10*bonus("accel"))})
+		1:
+			if ice_radius()>108.0: lines.append({"text":"Радиус замедления "+signed_num((ice_radius()/108.0-1.0)*100.0,1,"%")})
+			var ice_bonus=3.25*(n-1)+8.0*bonus("ice_damage")
+			if ice_bonus>0.0: lines.append({"text":"Урон "+signed_num(ice_bonus,2)})
+			if bonus("ice_crit")>0: lines.append({"text":"Шанс крита +%d%%"%(5*bonus("ice_crit"))})
+			if bonus("slow")>0: lines.append({"text":"Замедление +%d%%"%(4*bonus("slow"))})
+			if bonus("winter")>0: lines.append({"text":"+%d урона за уровень"%(2*bonus("winter")),"special":true})
+		2:
+			lines.append({"text":"Урон "+signed_num(9.0+4.7*n+8.0*bonus("volt"),2)})
+			lines.append({"text":"Целей: %d"%coil_targets()})
+			if bonus("volt")>0: lines.append({"text":"Урон +%d"% (8*bonus("volt"))})
+			if bonus("reach")>0: lines.append({"text":"Дальность "+signed_num(25.0*bonus("reach")/255.0*100.0,1,"%")})
+			if bonus("arc")>0: lines.append({"text":"Частота +%d%%"%(8*bonus("arc"))})
+		3:
+			lines.append({"text":"Частота атак "+signed_num((attack_pace()/BASE_PACE-1.0)*100.0,1,"%")})
+			if bonus("amplify")>0: lines.append({"text":"Частота атак +%d%% за уровень"%(2*bonus("amplify"))})
+			if bonus("haste")>0: lines.append({"text":"Частота атак +%d%%"%(8*bonus("haste"))})
+			lines.append({"text":"Враги появляются чаще на %d%%"%(16*n),"negative":true})
+			if bonus("burst")>0: lines.append({"text":"Лечение +%d ОЗ за 10 убийств"%(2*bonus("burst"))})
+		4:
+			lines.append({"text":"Урон "+signed_num(saw_damage(),2)})
+			if bonus("teeth")>0: lines.append({"text":"Урон +%d"%(8*bonus("teeth"))})
+			if bonus("saw_crit")>0: lines.append({"text":"Шанс крита +%d%%"%(5*bonus("saw_crit"))})
+			if bonus("spin")>0: lines.append({"text":"Скорость вращения +%d%%"%(15*bonus("spin"))})
+			if saw_count()>1: lines.append({"text":"Количество пил +%d"%(saw_count()-1)})
+			if bonus("orbit")>0: lines.append({"text":"Радиус вращения "+signed_num(5.0*bonus("orbit")/60.0*100.0,1,"%")})
+		5:
+			lines.append({"text":"Лечение за золото "+signed_num(PICKUP_HEAL*n+PICKUP_HEAL_BONUS*bonus("heal"),3," ОЗ")})
+			if bonus("heal")>0: lines.append({"text":"Лечение +%s ОЗ"%(num(PICKUP_HEAL_BONUS*bonus("heal"),2))})
+			if bonus("recovery")>0: lines.append({"text":"Лечение за уровень +%d ОЗ"%(6*bonus("recovery"))})
+			if bonus("capacity")>0 or bonus("reserve")>0: lines.append({"text":"Запас ОЗ +%d"%(12*bonus("capacity")+2*bonus("reserve"))})
+		6:
+			lines.append({"text":"Скорость передвижения "+signed_num((10.0*n+9.0*bonus("stride"))/190.0*100.0,1,"%")})
+			if bonus("stride")>0: lines.append({"text":"Скорость передвижения +%s%%"%(num(9.0*bonus("stride")/190.0*100.0,1))})
+			if bonus("sprint")>0: lines.append({"text":"Скорость после удара +%d%%"%(15*bonus("sprint"))})
+			if bonus("momentum")>0: lines.append({"text":"Скорость передвижения +%d%%"%(3*bonus("momentum"))})
+		7:
+			lines.append({"text":"Урон "+signed_num(RAIL_LASER_BONUS*0.93*n+9.3*bonus("laser"),2)})
+			if bonus("laser")>0: lines.append({"text":"Урон +%s"%(num(9.3*bonus("laser"),2))})
+			if bonus("rail_speed")>0: lines.append({"text":"Частота стрельбы +%d%%"%(12*bonus("rail_speed"))})
+			if bonus("rail_crit")>0: lines.append({"text":"Шанс крита +%d%%"%(5*bonus("rail_crit"))})
+			if bonus("conduct")>0: lines.append({"text":"Урон рельсотрона +%d%%"%(4*bonus("conduct"))})
+		8:
+			lines.append({"text":"Частота выстрелов "+signed_num((rail_speed()-1.0)*100.0,1,"%")})
+			if bonus("cycle")>0: lines.append({"text":"Частота стрельбы +%d%%"%(15*bonus("cycle"))})
+			if bonus("pierce")>0: lines.append({"text":"Пробитие +%d"%(bonus("pierce"))})
+			if bonus("conduct")>0: lines.append({"text":"Урон рельсотрона +%d%%"%(4*bonus("conduct"))})
+		9:
+			lines.append({"text":"Запас +%d"%roundi(shield_max())})
+			if bonus("ward")>0: lines.append({"text":"Восстановление +%d%%"%(10*bonus("ward"))})
+			if bonus("recharge")>0: lines.append({"text":"Заряд +%d за 20 убийств"%(2*bonus("recharge"))})
+		10:
+			lines.append({"text":"Урон "+signed_num(kit.pulse_damage(self),1)})
+			if bonus("pulse")>0: lines.append({"text":"Урон +%d"%(8*bonus("pulse"))})
+			if kit.pulse_radius(self)>175.0: lines.append({"text":"Радиус "+signed_num((kit.pulse_radius(self)/175.0-1.0)*100.0,1,"%")})
+			if bonus("pulse_rate")>0: lines.append({"text":"Частота +%d%%"%(10*bonus("pulse_rate"))})
+		11:
+			lines.append({"text":"Урон "+signed_num(kit.acid(self),2)})
+			if bonus("acid")>0: lines.append({"text":"Урон +%d"%(3*bonus("acid"))})
+			if kit.duration(self)>2.5: lines.append({"text":"Время действия +%s с"%(num(kit.duration(self)-2.5,1))})
+			if kit.radius(self)>78.0: lines.append({"text":"Радиус "+signed_num((kit.radius(self)/78.0-1.0)*100.0,1,"%")})
+		12:
+			lines.append({"text":"Возврат урона "+signed_num(kit.ratio(self)*100.0,1,"%")})
+			if bonus("mirror")>0: lines.append({"text":"Возврат урона +%d%%"%(8*bonus("mirror"))})
+			if bonus("reset")>0: lines.append({"text":"Частота отражения +%d%%"%(12*bonus("reset"))})
+			if bonus("bounce")>0: lines.append({"text":"Урон отражения +%d"%(4*bonus("bounce"))})
+	return lines
+
 func inventory_row_rect(i):
 	return ui.row(i)
 
@@ -3959,11 +4095,6 @@ func level_card(slot,choice,chosen):
 		rect(x,y,w,h,Color("102333"))
 		draw_rect(r,Color("285068"),false,1)
 		rect(x,y,w,3,Color(tint,0.45))
-	var bx=x+12
-	var by=y+12
-	rect(bx,by,30,26,Color("0a1825"))
-	draw_rect(Rect2(bx,by,30,26),Color(tint,edge),false,1)
-	label(bx+15,by+19,str(slot+1),16,tint if chosen else GREY,0.5)
 	var cx=x+w/2.0
 	var cy=y+58
 	glow(Vector2(cx,cy),44 if chosen else 30,tint)
@@ -3971,30 +4102,36 @@ func level_card(slot,choice,chosen):
 	draw_rect(Rect2(cx-34,cy-34,68,68),Color(tint,edge),false,1)
 	if is_weapon:
 		draw_weapon_icon(id,Vector2(cx,cy))
-		label(cx,y+128,WEAPONS[id],23 if id==4 else 25,tint.lightened(0.25) if chosen else Color("dfe9f2"),0.5)
 		var owned=weapons.has(id)
 		var old=ranks[id]
 		var target=max(1,old+int(owned))
-		var preview=("Новое оружие  →  Ур. %d"%target) if not owned else ("Сейчас +%d  →  станет +%d"%[old,target])
-		label(cx,y+153,preview,15,tint,0.5)
+		var weapon_heading=WEAPONS[id] if not owned else "%s • Уровень %d"%[WEAPONS[id],target]
+		var weapon_size=23 if id==4 else 25
+		var weapon_width=ThemeDB.fallback_font.get_string_size(weapon_heading,HORIZONTAL_ALIGNMENT_LEFT,-1,weapon_size).x
+		if weapon_width>w-18: weapon_size=maxi(14,floori(weapon_size*(w-18)/weapon_width))
+		label(cx,y+128,weapon_heading,weapon_size,tint.lightened(0.25) if chosen else Color("dfe9f2"),0.5)
+		label(cx,y+153,"Новое оружие" if not owned else ["Обычный","Обычный","Обычный","Эпический","Редкий"][id],15,tint,0.5)
 		label(cx,y+174,gun_stats(id,target),13,WHITE if chosen else Color("c3d3de"),0.5)
-		label(cx,y+194,"Улучшится сразу" if owned else "Оружие из повышения уровня",12,Color(tint,0.9),0.5)
 	else:
 		draw_item_icon(choice,Vector2(cx,cy),false,1.0,60.0)
-		label(cx,y+128,LOOT[choice],21 if choice in [8,10,11] else 25,WHITE if chosen else Color("dbe7ef"),0.5)
 		var old=gear[choice]
-		var preview="Новый предмет  →  +1" if old==0 else "Сейчас +%d  →  станет +%d"%[old,old+1]
-		if choice==SHIELD: preview="+8 щита • заряд в начале волны"
-		label(cx,y+153,preview,15,tint,0.5)
+		var target=old+1
+		var heading=LOOT[choice] if old==0 else "%s • Уровень %d"%[LOOT[choice],target]
+		var heading_size=20 if choice in [8,10,11] else 23
+		var heading_width=ThemeDB.fallback_font.get_string_size(heading,HORIZONTAL_ALIGNMENT_LEFT,-1,heading_size).x
+		if heading_width>w-18: heading_size=maxi(13,floori(heading_size*(w-18)/heading_width))
+		label(cx,y+128,heading,heading_size,WHITE if chosen else Color("dbe7ef"),0.5)
+		label(cx,y+153,"Новый предмет" if old==0 else ["Обычный","Редкий","Эпический"][rarities[choice]],15,tint,0.5)
+		var many=offers[slot].size()>=3
 		for j in offers[slot].size():
-			ui.fit(self,Vector2(x+12,y+174+j*19),BONUS_LABELS[offers[slot][j]],240,14,WHITE)
+			ui.fit(self,Vector2(x+12,y+(168 if many else 174)+j*(15 if many else 19)),BONUS_LABELS[offers[slot][j]],240,13 if many else 14,WHITE)
 
 	if chosen:
 		rect(x+12,y+h-37,w-24,26,Color(tint,0.16))
 		draw_rect(Rect2(x+12,y+h-37,w-24,26),Color(tint,0.75),false,1)
-		label(cx,y+h-19,"ENTER  —  ИСКЛЮЧИТЬ" if excluding else "ENTER  —  ВЗЯТЬ",14,tint,0.5)
+		label(cx,y+h-19,"Исключить" if excluding else "Взять",14,tint,0.5)
 	else:
-		label(cx,y+h-19,("ИСКЛЮЧИТЬ   [ %d ]" if excluding else "ВЗЯТЬ   [ %d ]")%(slot+1),13,RED if excluding else Color("6f8ba1"),0.5)
+		label(cx,y+h-19,"Исключить" if excluding else "Взять",13,RED if excluding else Color("6f8ba1"),0.5)
 
 func level_offer():
 	rect(0,0,960,540,Color(0.02,0.04,0.07,0.9))
@@ -4008,12 +4145,12 @@ func level_offer():
 		for slot in level_choices.size():
 			level_card(slot,level_choices[slot],slot==choice_cursor)
 	for i in 3:
-		var caption=["Исключить  ·  %d"%bans,"Обновить  ·  %d"%rerolls,"Пропустить"][i]
+		var caption=["Исключить","Обновить","Пропустить"][i]
 		var active=[bans>0,rerolls>0 and not excluding,not excluding][i]
 		if i==1 and crate_rank>0 and crate_alternatives().is_empty(): active=false
-		if i==0 and excluding: caption="Отмена  ·  ESC"
+		if i==0 and excluding: caption="Отмена"
 		pause_button(choice_action_rect(i),caption,[RED,CYAN,WHITE][i] if active else GREY.darkened(0.5))
-	label(480,512,"Клик по карточке — исключить до конца смены    •    ESC — отменить" if excluding else "Клик или Enter — взять    •    X — исключить    •    R — обновить    •    Пробел — пропустить",13,GREY,0.5)
+	label(480,512,"Исключение действует до конца смены" if excluding else "Выберите одно улучшение",13,GREY,0.5)
 
 func hero_row(i):
 	var r=HERO_ROWS[i]
@@ -4087,7 +4224,7 @@ func menu():
 	rect(0,0,485,540,Color("0a1421"))
 	for i in 20: rect(485+i*5,0,5,540,Color(0.04,0.08,0.13,1-i/20.0))
 	stripes(60,48,5)
-	label(155,57,"СКЛАД   07     /     23:50     •     v0.9.2",15,GREY)
+	label(155,57,"СКЛАД   07     /     23:50     •     v0.9.3",15,GREY)
 	label(53,144,"ПОСЛЕДНЯЯ",60)
 	label(50,232,"СМЕНА",92,GOLD)
 	label(59,274,"Переживи %d волн до рассвета."%MAX_WAVES,19)
@@ -4097,7 +4234,7 @@ func menu():
 	rect(58,434,395,44,GOLD if ready else GREY)
 	label(255,464,"Начать смену" if ready else "ПЕРСОНАЖ ЗАКРЫТ",20,DARK,0.5)
 	pause_button(workshop.BUTTON,"МАСТЕРСКАЯ   •   %d/21"%(workshop.count_parts(0)+workshop.count_parts(1)+workshop.count_parts(2)),CYAN)
-	label(59,501,"WASD Ходьба   E Ящик   T Инвентарь   M Звук "+("−" if mute else "+"),15,GREY)
+	label(59,501,"Собирай трофеи между волнами и развивай аксессуары.",15,GREY)
 	label(59,524,"Убийств за прошлый забег: %d"%last_kills,15,CYAN)
 	if reactor: kit.icon(self,"reactor",Vector2(607,344+sin(clock*2)*4),1.6)
 	if core_unlocked:
@@ -4170,7 +4307,7 @@ func draw_damage_panel():
 	rect(panel.position.x,panel.position.y,panel.size.x,5,CYAN)
 	label(480,105,"СТАТИСТИКА УРОНА",27,WHITE,0.5)
 	label(480,127,"Фактический урон по здоровью и энергощиту • без урона сверх остатка",12,Color("8fb8c9"),0.5)
-	pause_button(DAMAGE_CLOSE_BUTTON,"Закрыть  [H]",CYAN)
+	pause_button(DAMAGE_CLOSE_BUTTON,"Закрыть",CYAN)
 	var rows=damage_ranked()
 	if rows.is_empty():
 		label(480,280,"Урон ещё не нанесён",22,GREY,0.5)
@@ -4193,7 +4330,7 @@ func draw_damage_panel():
 		label(738,y-1,"%s"%num(row.damage,1),15,WHITE,1)
 		label(810,y-1,"%d%%"%roundi(100*row.damage/total),13,Color("b7d8e8"),1)
 	if rows.size()>11: label(190,467,"Ещё %d"%(rows.size()-11),12,GREY,0.5)
-	label(480,467,"Всего: %s урона    •    H — открыть/закрыть"%num(total,1),13,CYAN,0.5)
+	label(480,467,"Всего: %s урона"%num(total,1),13,CYAN,0.5)
 
 func _draw():
 	if mode=="workshop":
@@ -4232,7 +4369,7 @@ func _draw():
 		label(480,207,{"pause":"ПАУЗА","dead":"СМЕНА ПРОВАЛЕНА","won":"РАССВЕТ"}[mode],46,GOLD,0.5)
 		label(480,256,"Волна %d     /     Убийств %d     /     Уровень %d"%[wave,kills,level],20,WHITE,0.5)
 		if mode=="pause":
-			label(480,302,"WASD   Движение     •     E   Купить лут     •     T   Инвентарь     •     M   Звук",16,GREY,0.5)
+			label(480,302,"Смена приостановлена",16,GREY,0.5)
 			pause_button(PAUSE_CONTINUE,"Продолжить",CYAN)
 			pause_button(PAUSE_EXIT,"Выйти в меню",GOLD)
 		else:

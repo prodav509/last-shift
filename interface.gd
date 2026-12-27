@@ -132,7 +132,9 @@ func draw(g):
 	g.rect(370,134,546,298,PANEL)
 	g.draw_rect(Rect2(370,134,546,298),col,false,1)
 	icon(g,selected,Vector2(424,190),64)
-	fit(g,Vector2(472,184),title(g,selected),424,23,g.WHITE)
+	var heading=title(g,selected)
+	if selected is int: heading=g.item_heading(selected)
+	fit(g,Vector2(472,184),heading,424,23,g.WHITE)
 	if selected is String:
 		var info=g.BOSS_REWARD_INFO[selected]
 		g.label(472,211,"Редкая награда босса" if info.color==g.BLUE else "Эпическая награда босса",16,col)
@@ -145,19 +147,17 @@ func draw(g):
 		g.label(472,211,g.WEAPONS[selected[0]],16,col)
 		g.label(396,271,g.workshop.EFFECT[selected[1]],20,g.WHITE)
 	else:
-		g.label(472,211,["","Обычный","Редкий","Эпический"][g.rarities[selected]]+"  ·  %d/20"%g.gear[selected],15,col)
+		g.label(472,211,["","Обычный","Редкий","Эпический"][g.rarities[selected]],15,col)
 		if selected==g.SHIELD: g.label(892,211,"Заряд %d / %d"%[ceil(g.shield),g.shield_max()],15,col,1)
 		if selected in [7,8] and g.rail_level==0: g.label(892,211,"Нет рельсотрона",14,g.GREY,1)
 		fit(g,Vector2(392,250),g.DESC[selected],500,15,g.WHITE)
-		g.label(392,284,"ХАРАКТЕРИСТИКА",12,g.GREY)
-		g.label(753,284,"СЕЙЧАС",12,g.CYAN,1)
-		g.label(892,284,"ПРИРОСТ",12,g.GREY,1)
-		var y=303
-		for stat in g.item_stat_rows(selected):
-			g.label(392,y,stat.label,14,g.WHITE)
-			g.label(753,y,g.stat_text(stat.current,stat.unit),15,g.CYAN,1)
-			g.label(892,y,g.stat_gain_text(stat),14,g.GREY,1)
-			y+=22
+		g.label(392,284,"БОНУСЫ",12,g.GREY)
+		var y=310
+		for line in g.item_bonus_lines(selected):
+			var special=bool(line.get("special",false)); var negative=bool(line.get("negative",false))
+			var ink=Color("ffd166") if special else (Color("ff9b9b") if negative else g.WHITE)
+			g.label(398,y,"★ Особый: "+line.text if special else ("• "+line.text),15,ink)
+			y+=24
 
 func blocked(g,r):
 	var area=r.grow(24)
@@ -170,8 +170,13 @@ func toast(g,r,d,fade):
 	if fade<=0 or blocked(g,r): return
 	var p=r.position
 	var c=d.color
+	var special=bool(d.get("special",false))
+	if special:
+		g.draw_rect(r.grow(4),Color(g.GOLD,0.20*fade),false,6)
+		g.glow(r.get_center(),maxf(r.size.x,r.size.y)*0.66,g.GOLD)
 	g.draw_rect(r,Color("081825",0.9*fade))
 	g.rect(p.x,p.y,3,r.size.y,Color(c,fade))
+	g.draw_rect(r,Color(g.GOLD,fade) if special else Color(c,0.5*fade),false,3 if special else 1)
 	if d.type=="weapon": g.draw_weapon_icon(d.id,p+Vector2(34,21),fade)
 	elif d.type=="sync":
 		icon(g,d.a,p+Vector2(20,21),26,fade)
@@ -184,7 +189,8 @@ func toast(g,r,d,fade):
 		var lines=g.wrap_text(d.bonus,r.size.x-22,13)
 		for j in lines.size(): fit(g,p+Vector2(12,51+j*17),lines[j],r.size.x-22,13,Color(g.WHITE,fade))
 	for i in d.get("keys",[]).size():
-		fit(g,p+Vector2(12,51+17*i),g.BONUS_LABELS[d["keys"][i]],r.size.x-22,13,Color(g.WHITE,fade))
+		var key=d["keys"][i]; var gold=g.is_special_bonus(key)
+		fit(g,p+Vector2(12,51+17*i),("★ "+g.BONUS_LABELS[key]) if gold else g.BONUS_LABELS[key],r.size.x-22,13,Color(g.GOLD,fade) if gold else Color(g.WHITE,fade))
 
 # Портреты для плашек. Палитра привязана к волне.
 const FACES={
@@ -200,26 +206,34 @@ func crate_card(g,id):
 	var rank=g.crate_rank
 	var c=[g.WHITE,g.WHITE,g.BLUE,g.RARITY_EPIC][rank]
 	var accent=g.RED if g.excluding else c
+	var special=false
+	for key in g.offers[0]:
+		if g.is_special_bonus(key): special=true
 	g.label(480,42,"СКЛАД  07   /   НАХОДКА В ЯЩИКЕ",14,g.GREY,0.5)
 	g.label(480,84,"ИСКЛЮЧИТЬ ДО КОНЦА СМЕНЫ?" if g.excluding else "БОЕВОЙ АКСЕССУАР",30,accent,0.5)
 	g.draw_rect(r,Color("102638"))
 	g.draw_rect(r,accent,false,2)
+	if special and not g.excluding:
+		g.draw_rect(r.grow(5),Color(g.GOLD,0.95),false,3)
+		g.glow(r.get_center(),maxf(r.size.x,r.size.y)*0.62,g.GOLD)
+		g.draw_rect(r,accent,false,2)
 	g.rect(x,112,r.size.x,4,accent)
 	g.rect(x+22,135,86,86,Color("081521"))
 	g.glow(Vector2(x+65,178),40,c)
 	icon(g,id,Vector2(x+65,178),68)
-	g.label(x+128,151,["","ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"][rank]+"   /   УР. %d"%rank,14,c)
+	g.label(x+128,151,["","ОБЫЧНЫЙ","РЕДКИЙ","ЭПИЧЕСКИЙ"][rank]+"   •   НОВЫЙ ПРЕДМЕТ",14,c)
 	g.label(r.end.x-22,151,"СЛОТЫ   %d/%d"%[g.combat_count(),g.SLOT_LIMIT],14,g.GREY,1)
-	g.label(x+128,183,g.LOOT[id],25,g.WHITE)
+	fit(g,Vector2(x+128,183),"%s • Уровень %d"%[g.LOOT[id],rank],390,25,g.WHITE)
 	var lines=g.wrap_text(g.DESC[id],390,14)
 	for i in lines.size(): g.label(x+128,205+18*i,lines[i],14,g.WHITE)
 	g.rect(x+22,247,500,1,Color("355066"))
-	g.label(x+22,269,"БОНУСЫ ИЗ ЯЩИКА",13,g.GREY)
+	g.label(x+22,269,"★ ОСОБОЕ УЛУЧШЕНИЕ ИЗ ЯЩИКА" if special else "БОНУСЫ ИЗ ЯЩИКА",13,g.GOLD if special else g.GREY)
 	for i in g.offers[0].size():
-		g.rect(x+23,284+23*i,6,6,c)
-		fit(g,Vector2(x+42,292+23*i),g.BONUS_LABELS[g.offers[0][i]],470,16,g.WHITE)
+		var key=g.offers[0][i]; var gold=g.is_special_bonus(key)
+		g.rect(x+23,284+23*i,6,6,g.GOLD if gold else c)
+		fit(g,Vector2(x+42,292+23*i),("★ "+g.BONUS_LABELS[key]) if gold else g.BONUS_LABELS[key],470,16,g.GOLD if gold else g.WHITE)
 	g.rect(x+22,358,500,40,Color(accent,0.16))
-	g.label(480,384,"ИСКЛЮЧИТЬ   /   ENTER" if g.excluding else "ВЗЯТЬ   /   ENTER",17,accent,0.5)
+	g.label(480,384,"Исключить" if g.excluding else "Взять",17,accent,0.5)
 
 func arrival(g,m):
 	var u=clampf(1-g.intro/g.ARRIVAL,0,1)
