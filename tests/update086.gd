@@ -10,7 +10,7 @@ func check():
 	root.add_child(g); g.set_process(false)
 	# 1. Выделенный столбец «Сейчас» и отсутствие двойного плюса.
 	quiet(g)
-	g.gear=[5,5,5,5,5,5,5,0,0,5]
+	g.gear=[5,5,5,5,5,5,5,0,0,5,0,0,0]
 	var radius_rows=g.item_stat_rows(1)
 	assert(radius_rows[0]["unit"]=="radius" and radius_rows[0]["gain"]>0)
 	for row in radius_rows:
@@ -72,7 +72,7 @@ func check():
 	quiet(g); g.add_item_rank(1,5); g.add_item_rank(2,5)
 	assert(g.synergy_active("storm") and g.synergy_notice.name=="Ледяная молния" and g.synergy_notice_time>0.0)
 	assert(g.SYNERGIES.size()==4)
-	g.weapons=[-1,-1]; g.gear=[0,5,5,0,0,0,0,0,0,0]; g.perks.clear(); g.zap=0.0; g.left=0; g.wave=7; g.spawn(0); g.mobs[0].p=g.pos+Vector2(240,0); var frost_target=g.mobs[0]
+	g.weapons=[-1,-1]; g.gear=[0,5,5,0,0,0,0,0,0,0,0,0,0]; g.perks.clear(); g.zap=0.0; g.left=0; g.wave=7; g.spawn(0); g.mobs[0].p=g.pos+Vector2(240,0); var frost_target=g.mobs[0]
 	g.combat(0.01); assert(g.zap>0.0 and float(frost_target.get("frost_stun",0.0))>0.0)
 	g.queue_redraw(); await process_frame
 	quiet(g); g.gear[4]=5; g.gear[6]=5; g.perks.clear(); g.active_synergies.clear(); g.refresh_synergies(); assert(g.synergy_active("whirl"))
@@ -104,11 +104,11 @@ func check():
 	quiet(g); g.wave=3; g.spawn_energy(0); var early_hp=g.mobs[0].max; var early_dmg=g.energy_damage(); quiet(g); g.wave=16; g.spawn_energy(0); assert(g.mobs[0].max>early_hp and g.energy_damage()>early_dmg)
 	quiet(g); g.accident_planned_wave=4; g.wave=4; g.accident_stage=0; g.begin_wave(); g.accident_timer=0.001; g.tick(0.01,Vector2.ZERO); types={}; for m in g.mobs: types[int(m.energy_type)]=m
 	assert(types.size()==5)
-	g.bullets.clear(); g.energy_zones.clear(); var z0=types[0]; z0.energy_cd=0.0; g.energy_tick(z0,0.01); assert(g.bullets.size()==1)
-	types[1].energy_cd=0.0; g.energy_tick(types[1],0.01); assert(g.energy_zones.size()==1 and is_equal_approx(g.energy_zones[0].r,58.0))
-	types[2].energy_cd=0.0; g.energy_tick(types[2],0.01); assert(g.energy_zones.size()==2 and is_equal_approx(g.energy_zones[1].r,122.0))
-	g.bullets.clear(); types[3].energy_cd=0.0; g.energy_tick(types[3],0.01); assert(g.bullets.size()==6)
-	types[4].energy_cd=0.0; g.energy_tick(types[4],0.01); assert(g.energy_zones.size()==3 and is_equal_approx(g.energy_zones[2].r,145.0))
+	g.bullets.clear(); g.energy_zones.clear(); var z0=types[0]; z0.energy_cd=0.0; g.energy_tick(z0,0.01); assert(z0.energy_release>0 and g.bullets.is_empty()); g.energy_tick(z0,0.6); assert(g.bullets.size()==1)
+	types[1].energy_cd=0.0; g.energy_tick(types[1],0.01); assert(g.energy_zones.size()==3 and is_equal_approx(g.energy_zones[0].r,46.0))
+	types[2].energy_cd=0.0; g.energy_tick(types[2],0.01); assert(g.energy_zones.size()==4 and g.energy_zones[3].inner==54 and g.energy_zones[3].r==132)
+	g.bullets.clear(); types[3].energy_cd=0.0; g.energy_tick(types[3],0.01); assert(types[3].energy_release>0); g.energy_tick(types[3],0.6); assert(g.bullets.size()==6)
+	types[4].p=g.pos+Vector2(95,0); types[4].energy_cd=0.0; g.energy_tick(types[4],0.01); assert(g.energy_zones.size()==5 and is_equal_approx(g.energy_zones[4].r,145.0))
 	g.queue_redraw(); await process_frame
 	for e in g.mobs.duplicate(): g.hit(e,99999999.0,"Тест")
 	assert(g.mobs.is_empty()); g.update_accident(0.0); assert(g.accident_stage==3 and not g.accident_chest.is_empty())

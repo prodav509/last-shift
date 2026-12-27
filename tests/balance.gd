@@ -21,6 +21,9 @@ func press(g,key):
 	e.physical_keycode=key
 	e.pressed=true
 	g._input(e)
+func pick_upgrade(g):
+	press(g,KEY_ENTER)
+
 func simulate(g,index,seed_value,mode,preset=[]):
 	g.test_mode=true
 	g.record=RECORD[index]
@@ -30,9 +33,10 @@ func simulate(g,index,seed_value,mode,preset=[]):
 	seed(seed_value)
 	g.start()
 	if mode=="build":
-		for j in 10:
+		for j in (13 if preset.size()==13 else 10):
 			g.gear[j]=preset[j]
-		if preset.size()>10 and preset[10]>0:
+		g.refresh_synergies()
+		if preset.size()==11 and preset[10]>0:
 			g.offer_weapon(3)
 			g.ranks[3]=preset[10]
 			g.rail_level=preset[10]
@@ -57,6 +61,7 @@ func simulate(g,index,seed_value,mode,preset=[]):
 		if g.wave!=last:
 			last=g.wave
 			if last%5==0:
+				g._process(g.INTRO_SECONDS)
 				bosses+=1
 				boss_track=last
 				boss_ticks=0
@@ -128,7 +133,7 @@ func simulate(g,index,seed_value,mode,preset=[]):
 		if g.hp<g.cap*0.5: low_ticks+=1
 		while not g.level_choices.is_empty():
 			if upgrading:
-				press(g,KEY_ENTER)
+				pick_upgrade(g)
 			else:
 				g.level_choices.clear()
 				g.choice_cursor=0

@@ -12,7 +12,7 @@ func check():
 	g.start(); g.left=0; g.mobs.clear(); g.boxes=[g.pos+Vector2(90,0)]; g.boss_chests=[{"p":g.pos+Vector2(-90,0),"wave":10,"pulse":0.0}]
 	g.queue_redraw(); await process_frame
 	# 2. Уведомления закреплены на одной высоте и не пересекаются.
-	assert(g.LOOT_CARD_Y==82.0 and g.LOOT_CARD_Y==g.MODULE_NOTICE.position.y and g.LOOT_CARD_H==g.MODULE_NOTICE.size.y)
+	assert(g.LOOT_CARD_Y==52.0 and g.LOOT_CARD_Y==g.MODULE_NOTICE.position.y and g.LOOT_CARD_H==g.MODULE_NOTICE.size.y)
 	var fix=Rect2(g.LOOT_CARD_X,g.LOOT_CARD_Y,g.LOOT_CARD_W,g.LOOT_CARD_H)
 	assert(not fix.intersects(g.MODULE_NOTICE) and fix.end.x<=960 and g.MODULE_NOTICE.position.x>=0)
 	g.enqueue_loot({"type":"item","id":0,"name":"Магнит","color":g.WHITE,"rarity":"ОБЫЧНЫЙ","badge":"Ур. 2","bonus":"Тест"}); g.enqueue_module_notice(0,2,"ТЕСТ")
@@ -42,11 +42,11 @@ func check():
 	g.gear[0]=4; g.choose_item(0); assert(g.gear[0]==5 and g.loot_feed.is_empty())
 	# 4. Магнит: весь радиус притяжения ×1.10, бонус монет/опыта не изменён.
 	assert(g.PICKUP_RADIUS_MULT==1.10)
-	g.start(); assert(is_equal_approx(g.pickup_radius(),85.8))
-	g.gear[0]=1; assert(is_equal_approx(g.pickup_radius(),103.4))
-	g.gear[0]=2; assert(is_equal_approx(g.pickup_radius(),136.4))
+	g.start(); assert(is_equal_approx(g.pickup_radius(),94.38))
+	g.gear[0]=1; assert(is_equal_approx(g.pickup_radius(),113.74))
+	g.gear[0]=2; assert(is_equal_approx(g.pickup_radius(),150.04))
 	g.perks["pull"]=2; g.perks["extra"]=3
-	assert(is_equal_approx(g.pickup_radius(),(78.0+16.0+30.0+20.0)*1.10))
+	assert(is_equal_approx(g.pickup_radius(),(78.0+16.0+30.0+20.0)*1.10*1.10))
 	assert(g.bonus("extra")==3 and g.item_stat_rows(0)[1]["current"]==30.0)
 	assert(g.stat_text(g.item_stat_rows(0)[0]["current"],"radius").ends_with(" px"))
 	# 5. Мыши: обычное столкновение и периодический короткий быстрый рывок.
@@ -114,9 +114,9 @@ func check():
 	var signatures={}
 	for key in ["run","boss5","boss10","boss15","boss20","core_overload"]:
 		var stream=g.music.tracks.get(key)
-		assert(stream!=null and stream.loop_mode==AudioStreamWAV.LOOP_FORWARD and stream.data.size()>400000)
-		assert(g.music.track_length(key)>10.0)
-		signatures[stream.data.size()]=key
+		assert(stream is AudioStreamOggVorbis and stream.loop and stream.loop_offset==0.0)
+		assert(g.music.track_length(key)>(239.0 if key=="run" else 55.0))
+		signatures[g.music.track_length(key)]=key
 	assert(signatures.size()==6 and g.music.TITLES["boss5"]!=g.music.TITLES["boss10"] and g.music.TITLES["boss10"]!=g.music.TITLES["boss15"])
 	for w in [5,10,15]:
 		g.start(); assert(g.music.current=="run")

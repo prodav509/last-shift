@@ -14,7 +14,8 @@ func check():
 	g.save_path="user://unused_test_profile.cfg"
 	root.add_child(g)
 	g.test_mode=true
-	assert(g.icons.size()==g.LOOT.size())
+	assert(g.icons.size()+3==g.LOOT.size())
+	for id in [10,11,12]: assert(g.kit.ART[id].size()==12)
 	for texture in g.icons+[g.cargo_art]:
 		assert(texture!=null and texture.get_size()==Vector2(128,128))
 		assert(texture.get_image().get_used_rect().has_area())

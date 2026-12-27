@@ -31,7 +31,7 @@ func check():
 	w.owned[0]|=1; w.active[0]|=1; g.hero=0
 	g.start()
 	# 2. Лимит 20 и отсутствие максимальных предметов в предложениях.
-	assert(g.MAX_LEVEL==20 and g.COMBAT_ITEMS==[1,2,4,g.SHIELD])
+	assert(g.MAX_LEVEL==20 and g.COMBAT_ITEMS==[1,2,4,g.SHIELD,10,11,12])
 	g.start(); g.left=0; g.mobs.clear(); g.note_time=0.0
 	g.gear[6]=19
 	assert(g.can_offer_item(6) and g.add_item_rank(6,3)==1 and g.gear[6]==20)
@@ -51,11 +51,10 @@ func check():
 	g.start()
 	for idx in [1,2,4,g.SHIELD]: g.gear[idx]=0
 	assert(g.combat_count()==0)
-	for idx in g.COMBAT_ITEMS: g.gear[idx]=1
-	assert(g.combat_count()==4 and g.COMBAT_ITEMS.size()==4)
-	for idx in g.COMBAT_ITEMS: assert(g.can_offer_item(idx))
-	# Если бы появился пятый боевой предмет, политика новых слотов уже закрыта.
-	assert(g.combat_count()>=g.COMBAT_ITEMS.size())
+	for idx in g.COMBAT_ITEMS.slice(0,4): assert(g.add_item_rank(idx,1)==1)
+	assert(g.combat_count()==4 and g.COMBAT_ITEMS.size()==7)
+	for idx in g.COMBAT_ITEMS: assert(g.can_offer_item(idx)==(g.gear[idx]>0))
+	for idx in [10,11,12]: assert(g.add_item_rank(idx,1)==0)
 	# 4. Инвентарь: базовый, текущий и суммарный прирост.
 	g.start(); g.gear[6]=10; g.perks.clear()
 	var rows=g.item_stat_rows(6)
@@ -121,7 +120,8 @@ func check():
 	for bw in g.BOSS_WAVES:
 		var table=g.BOSS_REWARD_TABLES[bw]
 		assert(table.size()>=3)
-		for id in table:
+		assert(not g.BOSS_REWARD_INFO.has(table[0]))
+		for id in table.slice(1):
 			assert(not all_ids.has(id) and g.BOSS_REWARD_INFO.has(id) and not g.LOOT.has(id))
 			all_ids[id]=true
 		assert(g.roll_boss_reward(bw,0.0)==table[0] and g.roll_boss_reward(bw,0.599)==table[0])

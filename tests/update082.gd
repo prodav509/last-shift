@@ -27,20 +27,21 @@ func check():
 	quiet(g,1); g.drops=[[g.pos+Vector2(30,0),0,1.0]]
 	g.tick(0.05,Vector2.ZERO)
 	assert(g.drops.is_empty() and g.xp>0.9)
-	assert(is_equal_approx(g.pickup_radius(),78.0*1.10))
-	g.gear[0]=1; assert(is_equal_approx(g.pickup_radius(),94.0*1.10))
-	g.gear[0]=2; assert(is_equal_approx(g.pickup_radius(),124.0*1.10))
+	assert(is_equal_approx(g.pickup_radius(),78.0*1.10*1.10))
+	g.gear[0]=1; assert(is_equal_approx(g.pickup_radius(),94.0*1.10*1.10))
+	g.gear[0]=2; assert(is_equal_approx(g.pickup_radius(),124.0*1.10*1.10))
 	# 2. Клик по любой строке инвентаря и правильные единицы.
-	quiet(g,1); g.gear=[3,4,5,6,7,8,10,1,1,9]; g.perks={"stride":2,"sprint":1,"frost":1}; g.gear[0]=5
+	quiet(g,1); g.gear=[3,4,5,6,7,8,10,1,1,9,0,0,0]; g.perks={"stride":2,"sprint":1,"frost":1}; g.gear[0]=5
 	g.inventory_open=true; g.inventory_cursor=0
 	for idx in [4,9,6,2,0]:
-		click(g,g.inventory_row_rect(idx).get_center())
+		click(g,g.ui.category(0 if idx in g.COMBAT_ITEMS else 1).get_center())
+		click(g,g.ui.row(g.ui.entries(g).find(idx)).get_center())
 		assert(g.inventory_cursor==idx)
 	g.inventory_cursor=6; g.queue_redraw(); await process_frame
 	g.inventory_cursor=1; g.queue_redraw(); await process_frame
 	var rows_mag=g.item_stat_rows(0); assert(rows_mag[0]["unit"]=="radius")
-	assert(g.stat_text(rows_mag[0]["base"],rows_mag[0]["unit"])=="+17,6 px")
-	assert(g.stat_text(g.pickup_radius()-78.0*1.10,"radius").ends_with(" px") and not g.stat_text(16.0,"radius").contains("с"))
+	assert(g.stat_text(rows_mag[0]["base"],rows_mag[0]["unit"])=="+19,4 px")
+	assert(g.stat_text(g.pickup_radius()-78.0*1.10*1.10,"radius").ends_with(" px") and not g.stat_text(16.0,"radius").contains("с"))
 	assert(g.stat_text(g.item_stat_rows(1)[0]["current"],g.item_stat_rows(1)[0]["unit"]).ends_with(" px"))
 	assert(g.stat_text(g.item_stat_rows(2)[2]["current"],g.item_stat_rows(2)[2]["unit"]).ends_with(" px"))
 	assert(g.item_stat_rows(6)[0]["unit"]=="px" and g.stat_text(g.item_stat_rows(6)[0]["current"],"px").ends_with("px/с"))
@@ -53,7 +54,7 @@ func check():
 	var unique_ids={}
 	for w in g.BOSS_WAVES:
 		assert(g.BOSS_REWARD_TABLES[w].size()==3)
-		for id in g.BOSS_REWARD_TABLES[w]:
+		for id in g.BOSS_REWARD_TABLES[w].slice(1):
 			assert(not unique_ids.has(id) and g.BOSS_REWARD_INFO.has(id))
 			unique_ids[id]=true
 	# Жилет: отдельная экипировка, купол на 2 из 25 секунд, отталкивание и поглощение части урона.

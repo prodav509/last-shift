@@ -1,7 +1,7 @@
 extends RefCounted
 
 # Одно полотно для мастерской, слотов и оружия в руке.
-const GRIPS=[Vector2(36,33),Vector2(32,34),Vector2(36,35)]
+const GRIPS=[Vector2(36,33),Vector2(32,34),Vector2(36,35),Vector2(31,33),Vector2(32,34)]
 const INK=Color("050f1b")
 const DARK=Color("102437")
 const NAVY=Color("1c354c")
@@ -337,6 +337,54 @@ func held_texture(id,mask):
 	cache[key]=ImageTexture.create_from_image(img)
 	return cache[key]
 
+func railgun(mask):
+	var hot=Color("ff619f")
+	grip(30,29)
+	facet(15,8,7,30,-4,0,STEEL)
+	facet(16,3,8,30,-2,0,ICE)
+	r(4,23,6,9,BLUE)
+	facet(23,8,20,25,-10,-10,MID)
+	facet(12,18,29,53,-5,4,NAVY)
+	facet(12,10,30,51,-4,4,STEEL)
+	r(31,12,20,2,ICE)
+	r(47,20,47,5,Color("5e2753"))
+	glow(51,21,42,2,hot)
+	for y in [12,26]:
+		facet(y,6,54,94,-3,-3,BLUE)
+		r(54,y,40,2,LIGHT)
+		r(88,y,4,6,STEEL)
+	for x in [36,43,50]:
+		facet(16,13,x,x+5,-4,-4,DARK)
+		facet(17,10,x+1,x+3,-3,-3,hot)
+		r(x,19,3,2,ICE)
+	if mask&8:
+		r(33,6,24,5,MID)
+		glow(54,6,4,5,hot)
+	if mask&16:
+		for x in [53,60,67]:
+			r(x,32,5,6,NAVY)
+			glow(x+1,33,3,4,MINT)
+
+func plasma():
+	grip(31,29)
+	facet(12,19,19,49,-6,4,BLUE)
+	facet(12,9,19,48,-4,6,STEEL)
+	r(20,12,26,2,ICE)
+	for x in [21,27,33]: facet(18,8,x,x+2,-3,-3,MINT)
+	for i in 33:
+		var w=roundi(sqrt(256-(i-16)*(i-16)))
+		r(59-w,7+i,w*2+1,1,DARK)
+		if w>=4: r(63-w,7+i,2*w-7,1,GLASS)
+		if w>=8: r(67-w,7+i,2*w-15,1,MINT)
+	glow(55,18,7,7,ICE)
+	for y in [8,31]:
+		facet(y,7,45,77,5,6,MID)
+		r(46,y,32,2,LIGHT)
+	r(77,15,8,17,NAVY)
+	r(78,15,4,16,STEEL)
+	r(85,18,5,11,GLASS)
+	glow(87,19,3,8,MINT)
+
 func texture(id,mask):
 	var key=id*128+mask
 	if cache.has(key): return cache[key]
@@ -345,4 +393,6 @@ func texture(id,mask):
 		0: pistol(mask)
 		1: shotgun(mask)
 		2: rifle(mask)
+		3: railgun(mask)
+		4: plasma()
 	return finish(key)

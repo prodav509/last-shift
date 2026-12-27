@@ -223,9 +223,9 @@ func check():
 	g.drops=[[g.pos+Vector2.RIGHT*89,1,0.0],[g.pos,0,1.5]]
 	g.tick(0.033,Vector2.ZERO)
 	assert(g.hp==50 and g.coins==7 and g.xp==1.5 and g.drops.size()==1)
-	assert(is_equal_approx(g.pickup_radius(),85.8))
+	assert(is_equal_approx(g.pickup_radius(),94.38))
 	g.gear[0]=1
-	assert(is_equal_approx(g.pickup_radius(),103.4))
+	assert(is_equal_approx(g.pickup_radius(),113.74))
 	for i in 6: g.tick(0.033,Vector2.ZERO)
 	assert(g.drops.is_empty() and g.coins==8 and g.xp==1.5 and is_equal_approx(g.hp,50.095))
 	g.perks.heal=1
@@ -242,9 +242,9 @@ func check():
 	g.tick(0.033,Vector2.ZERO)
 	assert(g.hp==g.cap)
 	g.perks.pull=1
-	assert(is_equal_approx(g.pickup_radius(),104.0*1.10))
+	assert(is_equal_approx(g.pickup_radius(),104.0*1.10*1.10))
 	g.gear[0]=5
-	assert(is_equal_approx(g.pickup_radius(),224.0*1.10))
+	assert(is_equal_approx(g.pickup_radius(),224.0*1.10*1.10))
 	g.start()
 	g.left=0
 	g.mobs.clear()
@@ -496,7 +496,7 @@ func check():
 	assert(g.hero==1)
 	click(g,Vector2(200,456))
 	assert(g.mode=="run" and g.hero==1)
-	assert(g.cap==100 and g.hp==100 and g.gear==[0,0,0,0,0,0,0,0,0,0])
+	assert(g.cap==100 and g.hp==100 and g.gear.count(0)==13)
 	g.queue_redraw()
 	await process_frame
 	# Сохранение прогресса: убийства и победа над боссом 10-й волны переживают перезапуск.
@@ -814,7 +814,8 @@ func check():
 			last=g.wave
 			print("wave ",last," hp ",g.hp," gear ",g.gear)
 			if last%5==0:
-				assert(g.mobs[0].kind==3)
+				assert(g.mobs[0].kind==3 and g.intro==g.INTRO_SECONDS)
+				g._process(g.INTRO_SECONDS)
 				bosses+=1
 			g.queue_redraw()
 			await process_frame
@@ -853,7 +854,12 @@ func check():
 		while not g.level_choices.is_empty():
 			var offer=g.level_choices.duplicate()
 			assert(offer.size()==3 and offer[0]!=offer[1] and offer[0]!=offer[2] and offer[1]!=offer[2])
-			var item=offer[0]
+			# Подбираем защиту, оружие и контроль в полном забеге.
+			for priority in [g.SHIELD,g.CHOICE_WEAPON+g.hero,g.CHOICE_WEAPON+3,2,1,6,5,4,3]:
+				if offer.has(priority):
+					g.choice_cursor=offer.find(priority)
+					break
+			var item=offer[g.choice_cursor]
 			if item>=g.CHOICE_WEAPON:
 				var wid=item-g.CHOICE_WEAPON
 				var had=g.weapons.has(wid)
