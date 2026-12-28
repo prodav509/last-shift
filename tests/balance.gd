@@ -60,8 +60,16 @@ func simulate(g,index,seed_value,mode,preset=[]):
 	var boss_ticks=0
 	var stalled=0
 	var upgrading=mode=="natural"
+	var chest_ticks=0
 	for i in 100000:
+		if g.rewards.pending!="": g.rewards.pending=""
+		if g.junction:
+			g.branch(false)
+			if g.mode!="run": break
+		if i%2000==0 and OS.get_cmdline_user_args().has("--trace"):
+			print(i," wave ",g.wave," pos ",g.pos," left ",g.left," rest ",g.rest," living ",g.mobs.size()," first ",g.mobs.slice(0,4).map(func(m):return [m.kind,m.p])," hp ",g.hp)
 		if g.wave!=last:
+			chest_ticks=0
 			last=g.wave
 			if last%5==0:
 				g._process(g.INTRO_SECONDS)
@@ -82,7 +90,12 @@ func simulate(g,index,seed_value,mode,preset=[]):
 				if g.pos.distance_to(enemy.p)<g.pos.distance_to(quarry.p): quarry=enemy
 			goal=quarry.p+quarry.p.direction_to(g.pos)*110
 		if g.nearby_boss_chest()!=null: g.open_boss_chest(g.nearby_boss_chest())
-		if g.rest>0 and not g.boss_chests.is_empty(): goal=g.boss_chests[0]["p"]
+		if g.rest>0 and not g.boss_chests.is_empty():
+			chest_ticks+=1
+			goal=g.boss_chests[0]["p"]
+			# Обходим ящик с другой стороны, если прямой подход не удался.
+			if chest_ticks>300 and chest_ticks%180<65:
+				goal=g.arena.clear_point(goal+Vector2.RIGHT.rotated(floori(chest_ticks/180.0)*2.4)*145,14)
 		elif g.rest>0 and not g.drops.is_empty():
 			var loot_target=g.drops[0][0]
 			for drop in g.drops:
@@ -94,23 +107,25 @@ func simulate(g,index,seed_value,mode,preset=[]):
 			if g.crate_rank>0: pick_crate(g)
 			if g.pending_weapon>=0:
 				g.resolve_weapon(g.weapons.find(g.pending_weapon) if g.weapons.has(g.pending_weapon) else 2)
-		if g.events.battery_waiting():
-			if not g.events.interact(g): goal=g.events.ground.back().p
+		if g.events.battery_waiting() and g.boss_chests.is_empty():
+			if not g.events.interact(g):
+				for prize in g.events.ground:
+					if prize.id=="battery": goal=prize.p
 		var boss=g.current_boss()
 		if dodge_enabled and boss!=null:
 			var radial=boss.p.direction_to(g.pos)
 			var radius=185 if g.hero==1 else 245
 			goal=boss.p+radial.rotated(0.44)*radius
-			goal=goal.clamp(Vector2(50,50),Vector2(1390,790))
+			goal=goal.clamp(Vector2(50,50),Vector2(g.WORLD_W-50,g.WORLD_H-50))
 		if dodge_enabled:
 			var best=390
-			if g.hp<g.cap*0.78 and boss==null:
+			if g.hp<g.cap*0.78 and boss==null and g.boss_chests.is_empty() and not g.events.battery_waiting():
 				for heart in g.hearts:
 					var dist=g.pos.distance_to(heart.p)
 					if dist<best:
 						best=dist
 						goal=heart.p
-		var move_dir=g.pos.direction_to(goal)
+		var move_dir=g.arena.steer(g.pos,goal,14)
 		# Живой игрок при опасном запасе здоровья отступает от ближайшей стаи,
 		# а не продолжает вслепую нарезать круг.
 		if upgrading and g.hp<g.cap*0.48:
@@ -126,8 +141,11 @@ func simulate(g,index,seed_value,mode,preset=[]):
 			for enemy in g.mobs:
 				var away=g.pos-enemy.p
 				var distance=away.length()
-				if distance>0 and distance<80 and move_dir.dot(away)<0:
-					dodge+=away.normalized()*(80-distance)/32.0
+				var margin=126 if enemy.kind in [3,4] else 95
+				if distance>0 and distance<margin:
+					dodge+=away.normalized()*(margin-distance)/35.0
+				if enemy.get("batk","")=="far" and g.pos.distance_to(enemy.aim)<g.BRUTE_RADIUS+14:
+					dodge+=enemy.aim.direction_to(g.pos)*2
 				if enemy.kind==3 and enemy.attack in ["slam","mines","pulse"]:
 					var offset=g.pos-enemy.aim
 					if offset.length()<155: dodge+=offset.normalized()*2.2
@@ -180,6 +198,12 @@ func simulate(g,index,seed_value,mode,preset=[]):
 			var boundary=g.CORE_SAFE_RECT.grow(-20)
 			var next=g.pos+move_dir*22
 			if not boundary.has_point(next): move_dir=g.pos.direction_to(next.clamp(boundary.position,boundary.end))
+		if dodge_enabled and not g.mobs.is_empty() and g.arena.obstacle(g.pos+move_dir*28,14).has_area():
+			var side=move_dir.orthogonal()
+			var rival=g.nearest(g.pos,240,[])
+			if rival!=null and side.dot(g.pos-rival.p)<0: side=-side
+			if g.arena.obstacle(g.pos+side*28,14).has_area(): side=-side
+			move_dir=side
 		if g.gear[16]>0 and g.nearest(g.pos,62,[])!=null: g.build.dash(g,move_dir)
 		g.tick(0.033,move_dir)
 		if only_stragglers: stalled+=1
@@ -200,7 +224,15 @@ func simulate(g,index,seed_value,mode,preset=[]):
 		min_hp=min(min_hp,g.hp)
 		if g.hp>=g.cap-0.01: full_ticks+=1
 		if g.hp<g.cap*0.5: low_ticks+=1
+		var previous=-1
 		while not g.level_choices.is_empty():
+			if previous==g.pending_choices:
+				push_error("Choice did not advance on wave %d"%g.wave)
+				break
+			previous=g.pending_choices
+			if g.pending_weapon>=0: g.resolve_weapon(2)
+			if g.rewards.pending!="": g.rewards.pending=""
+			if g.mode!="run" or g.junction or g.intro>0: break
 			if upgrading:
 				pick_upgrade(g)
 			else:

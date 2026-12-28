@@ -20,10 +20,12 @@ func entries(g):
 		if g.back_item==g.BACKPACK_ID: list.append(g.BACKPACK_ID)
 		if g.vest_owned: list.append(g.VEST_ID)
 		if g.drone_owned: list.append(g.DRONE_ID)
-		if g.core_unlocked: list.append(g.CORE_ID)
-		if g.reactor and not "reactor" in list: list.append("reactor")
+		if g.rewards.core: list.append(g.CORE_ID)
+		for i in 4:
+			if [g.rewards.body,g.rewards.back,g.rewards.helper,g.rewards.chip][i]: list.append(g.rewards.IDS[i])
+		if g.rewards.revive and not "reactor" in list: list.append("reactor")
 	else:
-		for id in [g.COMBAT_ITEMS,[0,3,5,6],[],[]][tab]:
+		for id in [g.COMBAT_ITEMS,g.loadout.PASSIVE,[],[]][tab]:
 			if g.gear[id]>0: list.append(id)
 		if tab==1:
 			for id in ["plate","boots","sphere","booster","module"]:
@@ -36,7 +38,9 @@ func entries(g):
 					if g.workshop.installed(gun,part): list.append([gun,part])
 	return list
 
-func row(i): return Rect2(44,134+i*(30 if tab==3 else 33),310,29 if tab==3 else 31)
+func row(i):
+	var spacing=24 if tab==1 else (26 if tab==3 else 28)
+	return Rect2(44,134+i*spacing,310,spacing-2)
 func category(i): return Rect2(44+i*220,81,212,38)
 
 func step(g,d):
@@ -79,6 +83,7 @@ func icon(g,id,p,size,fade=1.0):
 		var dim=Vector2(1,0.5)*minf(size*1.35,76)
 		g.draw_texture_rect(g.weapon_art.texture(id[0],g.art_mask(id[0])),Rect2(p-dim/2,dim),false)
 	elif id is Array: g.workshop.badge(g,p.x-minf(40,size)/2,p.y-minf(40,size)/2,id[0],id[1],true,fade,minf(40,size))
+	elif id in g.rewards.IDS: g.rewards.icon(g,id,p,size,fade)
 	elif id==g.VEST_ID: g.draw_vest_model(p,size/19,fade)
 	elif id==g.DRONE_ID: g.draw_drone_model(p,size/23,Vector2.RIGHT,fade)
 	elif id==g.BACKPACK_ID: g.draw_backpack_model(p,size/22,Vector2.RIGHT,fade)
@@ -131,10 +136,10 @@ func draw(g):
 		g.draw_rect(r,EDGE if index==i else PANEL)
 		var c=color(g,id)
 		g.draw_rect(r,c if index==i or c in [g.BLUE,g.RARITY_EPIC] else EDGE,false,1)
-		if index==i: g.rect(44,y,4,31,c)
-		icon(g,id,Vector2(71,y+15),28)
-		fit(g,Vector2(98,y+21),title(g,id),193 if id is int else 240,15,g.WHITE)
-		if id is int: g.label(342,y+21,"%d/20"%g.gear[id],13,c,1)
+		if index==i: g.rect(44,y,4,r.size.y,c)
+		icon(g,id,Vector2(71,y+r.size.y/2),r.size.y-1)
+		fit(g,Vector2(98,y+18),title(g,id),193 if id is int else 240,15,g.WHITE)
+		if id is int: g.label(342,y+18,"%d/20"%g.gear[id],13,c,1)
 	var selected=list[index]
 	var col=color(g,selected)
 	g.rect(370,134,546,298,PANEL)
@@ -146,7 +151,7 @@ func draw(g):
 	if selected is String:
 		var info=g.BOSS_REWARD_INFO[selected]
 		g.label(472,211,info.rarity.capitalize()+" награда босса",16,col)
-		g.label(396,394,"В коллекции профиля" if selected in [g.CORE_ID,"reactor"] else ("Активно до конца смены" if tab==1 else "Экипировано"),15,g.CYAN)
+		g.label(396,394,"Израсходован" if selected=="reactor" and g.rewards.spent else ("Активно до конца смены" if tab==1 else "Экипировано"),15,g.CYAN)
 		fit(g,Vector2(396,271),info.bonus,498,17,g.WHITE)
 		if selected in ["sphere","boots"]:
 			var cd=g.kit.sphere_cd if selected=="sphere" else g.kit.boots_cd
@@ -242,7 +247,7 @@ func crate_card(g,id):
 func arrival(g,m):
 	var u=clampf(1-g.intro/g.ARRIVAL,0,1)
 	var p=m.p
-	var c={5:g.RED,10:g.GOLD,15:g.RARITY_EPIC,20:g.CYAN}[g.wave]
+	var c={5:g.RED,10:g.GOLD,15:g.RARITY_EPIC,20:g.CYAN,25:g.GOLD,30:g.CYAN,35:g.RARITY_EPIC,40:g.RED}[g.wave]
 	var age=g.impact_age()
 	var k=smoothstep(0,g.ARRIVAL-g.intro-age,g.ARRIVAL-g.intro)
 	var flash=1-smoothstep(0,0.36,absf(age))
@@ -302,6 +307,10 @@ func arrival(g,m):
 			for i in 6:
 				var a=i*TAU/6+u*3
 				g.draw_arc(p,85-39*k,a,a+0.78,12,Color(c,1-u),4)
+	if g.wave>20:
+		zoom=0.5+0.5*k
+		offset.y=-65*(1-k)
+		for i in 6: g.draw_arc(p,48+(1-k)*120,i*PI/3+u,i*PI/3+u+0.65,14,Color(c,1-u),3)
 	var copy=m.duplicate()
 	copy.p=Vector2.ZERO
 	copy.breath=u*TAU
@@ -332,7 +341,7 @@ func intro(g):
 	var t=g.INTRO_SECONDS-g.intro
 	var k=smoothstep(0,0.34,t)
 	var a=smoothstep(0,0.14,t)*smoothstep(0,0.2,g.intro-g.ARRIVAL)
-	var c={5:g.RED,10:g.GOLD,15:g.RARITY_EPIC,20:g.CYAN}[g.wave]
+	var c={5:g.RED,10:g.GOLD,15:g.RARITY_EPIC,20:g.CYAN,25:g.GOLD,30:g.CYAN,35:g.RARITY_EPIC,40:g.RED}[g.wave]
 	g.rect(0,0,960,540,Color("030c19",0.35*a))
 	var scale=0.56
 	var origin=Vector2(480,399 if (g.pos.y-g.cam.y)*g.ZOOM<258 else 144)-Vector2(480,270)*scale
@@ -361,7 +370,7 @@ func intro(g):
 	g.draw_set_transform(origin+p*scale,angle,Vector2.ONE*zoom*scale)
 	g.boss_art.portrait(g,a)
 	g.draw_set_transform(origin,0,Vector2.ONE*scale)
-	g.label(448,235,"ВОЛНА   %02d   /   20"%g.wave,21,Color(c,a))
+	g.label(448,235,"ВОЛНА   %02d   /   40"%g.wave,21,Color(c,a))
 	g.label(448+60*(1-k),296,g.BOSS_NAMES[g.wave],44,Color(g.WHITE,a))
 	g.rect(448,323,380*t/(g.INTRO_SECONDS-g.ARRIVAL),3,Color(c,a))
 	g.draw_set_transform(Vector2.ZERO)

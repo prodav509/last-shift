@@ -111,7 +111,7 @@ func check():
 	g.queue_redraw(); await process_frame
 	# 8. Четыре разные оригинальные темы боссов, общая тема и напряжённая II фаза.
 	assert(g.music.current=="core_overload")
-	assert(g.music.tracks.size()==6)
+	assert(g.music.tracks.size()==13)
 	var signatures={}
 	for key in ["run","boss5","boss10","boss15","boss20","core_overload"]:
 		var stream=g.music.tracks.get(key)

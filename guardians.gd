@@ -63,7 +63,7 @@ func create(g,boss,role,i,source=null):
 			if other!=source and point.distance_to(other.p)<95: occupied=true
 		for box in g.boxes:
 			if point.distance_to(box)<55: occupied=true
-		if occupied: continue
+		if occupied or g.arena.obstacle(point,30).has_area(): continue
 		target=point
 		break
 	if target==null: return

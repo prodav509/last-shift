@@ -32,7 +32,7 @@ func tick(dt):
 
 func wave_start(g):
 	totem=null
-	if g.wave in g.BOSS_WAVES or g.wave<2 or trials>=3 or randf()>=0.22: return
+	if g.wave>20 or g.wave in g.BOSS_WAVES or g.wave<2 or trials>=3 or randf()>=0.22: return
 	var options=g.BOXES.duplicate()
 	options.shuffle()
 	for p in options:
@@ -59,7 +59,7 @@ func activate(g):
 			var p=center+Vector2.RIGHT.rotated(i*TAU/3+0.35*j)*178
 			if not Rect2(35,93,g.WORLD_W-70,g.WORLD_H-180).has_point(p): continue
 			if g.nearest(p,46,[m])!=null: continue
-			m.p=p
+			m.p=g.arena.clear_point(p,g.unit_radius(m))
 			break
 		g.bursts.append({"p":m.p,"r":46,"t":0.55,"max":0.55,"core_shield_pop":true})
 	g.notify("ИСПЫТАНИЕ   •   Уничтожь трёх элитных врагов",g.RARITY_EPIC)
@@ -134,4 +134,5 @@ func hud(g):
 	for p in free: g.marker(p,g.CYAN)
 	if totem!=null: g.marker(totem,g.RARITY_EPIC)
 	if remaining: g.label(480,79,"ИСПЫТАНИЕ   •   %d / 3"%(3-remaining),15,g.RARITY_EPIC,0.5)
+	g.label(835,69,"%d FPS"%Engine.get_frames_per_second(),15,g.GREY,1)
 	g.label(936,69,"%d DPS"%roundi(total/minf(3,maxf(1,elapsed))),15,g.CYAN,1)

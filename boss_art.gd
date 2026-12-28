@@ -35,14 +35,7 @@ func setup(g):
 		voices[action]=player
 
 func cue(g,action):
-	if g.mute or g.test_mode or not g.wave in g.BOSS_WAVES: return
-	var v=voices[action]
-	if action in ["step","link"] and v.playing: return
-	var id=str(g.wave)+action
-	if not last_sound.has(id): last_sound[id]=synthesize(g.wave,action)
-	v.stream=last_sound[id]
-	v.volume_db=-22 if action in ["step","link"] else -14
-	v.play()
+	g.music.cue(action)
 
 func synthesize(w,action):
 	var clip=AudioStreamWAV.new()
@@ -84,11 +77,11 @@ func key_for(g,m):
 func advance(g,m,dt,previous):
 	var distance=m.p.distance_to(previous)
 	var old=m.get("stride",0.0)
-	var heavy=g.wave==10
+	var heavy=g.wave==10 or g.wave==5
 	var speed=minf(distance/maxf(dt,0.001),135)
 	var travel=m.p-previous
 	if distance>0.01: m.travel=m.get("travel",Vector2.ZERO).lerp(travel.normalized(),1-exp(-12*dt))
-	m.stride=old+speed*dt*(0.076 if heavy else 0.105)
+	m.stride=old+speed*dt*(0.068 if heavy else 0.091)
 	var wind=clampf(1-m.cd/maxf(0.01,m.get("windup",0.95)),0,1) if m.attack!="" else 0.0
 	m.pose=lerpf(m.get("pose",0),smoothstep(0,0.85,wind),1-exp(-14*dt))
 	m.breath=m.get("breath",0.0)+dt*(2.4 if heavy else 3.1)
@@ -103,8 +96,10 @@ func advance(g,m,dt,previous):
 
 func scatter(g,m,plates=false):
 	var key=key_for(g,m)
-	if not tiles.has(key): return
-	debris.append({"tex":tiles[key],"p":m.p,"age":0.0,"plates":plates,"color":Color("ffb336") if g.wave<=10 else Color("da78ff")})
+	var texture=tiles.get(key)
+	if g.wave>=21 and m.kind==3: texture=g.actors.terminal_art.texture(g,m)
+	if texture==null: return
+	debris.append({"tex":texture,"p":m.p,"age":0.0,"plates":plates,"color":Color("ffb336") if g.wave<=10 else Color("da78ff")})
 	cue(g,"break" if plates else "fall")
 
 func tick(dt):
@@ -127,12 +122,18 @@ func fragments(g):
 		if u<0.24: g.draw_circle(d.p,43,Color(1,0.94,0.72,0.68-u*2.8))
 
 func portrait(g,alpha):
+	if g.wave>=21:
+		g.actors.portrait(g,alpha)
+		return
 	var tex=tiles[g.wave]
 	var size=tex.get_size()*minf(92.0/tex.get_height(),114.0/tex.get_width())
 	g.draw_texture_rect(tex,Rect2(-size/2,size),false,Color(1,1,1,alpha))
 
 # Общие вершины на стыках конечностей и корпуса исключают щели.
 func draw(g,m,arrival=false):
+	if g.wave>=21 and m.kind==3:
+		g.actors.terminal(g,m)
+		return
 	var key=key_for(g,m)
 	var tex=tiles[key]
 	var size=tex.get_size()*0.5
@@ -149,7 +150,8 @@ func draw(g,m,arrival=false):
 	var tint=Color(1+flash,1+flash,1+flash,fade)
 	if not arrival and g.is_chilled(m): tint=tint.lerp(Color(g.ICE_TINT,fade),0.32)
 	if not arrival:
-		g.draw_line(center+size*Vector2(-0.25,0.43),center+size*Vector2(0.25,0.43),Color(0,0,0,0.37*fade),size.x*0.19,true)
+		var shade=Vector2(size.x*1.1,size.y*0.37)
+		g.draw_texture_rect(g.actors.lamp,Rect2(center+Vector2(0,size.y*0.43)-shade/2,shade),false,Color(0,0,0,0.7*fade))
 	var pulse=m.get("breath",t*2.6)
 	var rise=step*step*(1.6 if key in [10,"bulwark"] else 2.2)
 	center.y+=sin(pulse)*3-3-wind*2 if flying else -rise
@@ -166,8 +168,7 @@ func draw(g,m,arrival=false):
 		tint.a=1-transition
 		size.x*=1-0.28*transition
 		g.radial_marks(center,56+25*sin(transition*PI),14,t*2,Color("d25fff",transition),26)
-	var points=[]
-	var uv=[]
+	var points=PackedVector2Array()
 	const N=8
 	for y in N+1:
 		for x in N+1:
@@ -183,28 +184,28 @@ func draw(g,m,arrival=false):
 				delta.x+=q.x*side*(look.x*q.x*4+transition*6)
 				delta.y+=q.y*absf(q.y)*look.y*q.y*4
 			elif flying:
-				delta.x=foot*sin(t*4+q.y*3)*3+q.x*cast*4
+				delta.x=foot*sin(t*3+q.y*3)*2.1+q.x*cast*3
 				delta.y=side*(sin(t*4+q.x)*2.1-9*cast+5*kick)
-				if m.get("role")=="drone": delta+=look*(cast*4-kick*6)
+				match m.get("role",""):
+					"drone": delta+=look*(cast*4-kick*6)
+					"healer": delta+=q*cast*(2+sin(t*12))
+					"amplifier": delta.y+=sin(q.y*4+t*8)*side*1.6
+					"protector": delta+=look*(1-side)*cast*4
+					"ghost","binder": delta+=look*side*(cast*5-kick*4)
+					_: delta+=look*foot*cast*3
 			else:
 				var piston=key in [10,"bulwark"]
 				var arm=side*smoothstep(-0.5,0.42,q.y)
 				if key in ["bulwark"]: arm=0
 				var leg=foot*(1-arm)
 				var stride=step*signf(q.x)
-				var lift=pow(maxf(0,stride),2)
+				var lift=smoothstep(0.1,1.0,stride)
 				var swing=cos(m.get("stride",0))*m.get("walk",0)*signf(q.x)
-				delta+=leg*(m.get("travel",Vector2.ZERO)*swing*4+Vector2(0,rise-lift*(4 if piston else 6)))
-				delta+=arm*Vector2(q.x*wind*3-swing*2,stride*3-(7 if piston else 10)*wind+5*kick)
-				delta+=(1-foot)*(look*(kick*4-wind*2)+Vector2(step*1.1,sin(pulse)*0.85+wind*2))
+				delta+=leg*(m.get("travel",Vector2.ZERO)*swing*4.5+Vector2(0,rise-lift*(4.4 if piston else 6.2)))
+				delta+=arm*Vector2(q.x*wind*2-swing*0.45,stride*2.7-(7 if piston else 10)*wind+5*kick)
+				delta+=(1-foot)*(look*(kick*4-wind*2)+Vector2(0,sin(pulse)*0.55+wind*2))
 			points.append(center+size*q*0.5+delta)
-			uv.append(coord)
-	var colors=PackedColorArray([tint])
-	for y in N:
-		for x in N:
-			var a=y*(N+1)+x
-			var b=a+N+1
-			g.draw_polygon(PackedVector2Array([points[a],points[a+1],points[b+1],points[b]]),colors,PackedVector2Array([uv[a],uv[a+1],uv[b+1],uv[b]]),tex)
+	g.actors.mesh(g,points,tint,tex)
 	if core:
 		var p=center+look*9
 		g.glow(p,17+cast*10+sin(t*7)*2,Color("c12aff"))

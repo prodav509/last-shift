@@ -1,6 +1,6 @@
 extends RefCounted
 
-const BUTTON=Rect2(541,469,343,46)
+const BUTTON=Rect2(719,469,165,46)
 const BACK=Rect2(789,24,135,38)
 const CHANCE=0.05
 const COLORS=[Color("66e5e0"),Color("94e398"),Color("ffba50"),Color("ff7782"),Color("87beff"),Color("7eefff"),Color("ff687b")]

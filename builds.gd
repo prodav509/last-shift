@@ -2,7 +2,7 @@ extends RefCounted
 
 const ART=[
 	["....55555....","..55.....55..",".5..33333..5.",".5.35...53.5.","5.35.666.53.5","5.3.65756.3.5","5.3.67576.3.5","5.3.65756.3.5","5.35.666.53.5",".5.35...53.5.",".5..33333..5.","..55.....55..","....55555...."],
-	[".....66......","....675......","...677566....","..6775675....",".677567566...","6775675675...","555677567566.","..6775675675.","..55567756756","....67756756.","....5556756..","......6756...","......556...."],
+	[".0.0.0.0.0.0.",".03030303030.","0322222222230",".02155555120.","0321577751230",".02157575120.","0321577751230",".02155555120.","0321111111230",".02222222220.","0333333333330",".02020202020.",".0.0.0.0.0.0."],
 	[".....575.....","...5577755...",".55753335755.","67533.6.33576","653..676..356","653.67776.356",".53..676..35.",".653..6..356.","..653...356..","..675333576..","...6755576...","....65756....","......6......"],
 	[".............","..65...65....","..675..675...","...675..675..","5...675..675.","55...675..675","555...675..67","55...675..675","5...675..675.","...675..675..","..675..675...","..65...65....","............."]]
 var dash_cd=0.0
@@ -23,7 +23,7 @@ func interval(g): return 5.4/(1+0.025*g.gear[13]+0.01*g.bonus("gravity_rate"))
 func power(g): return 6+1.6*g.gear[14]+g.bonus("power")
 func chance(g): return 3+g.bonus("precision")
 func reduction(g): return 29+g.gear[15]+g.bonus("damp")
-func duration(g): return 1.65+0.1*g.bonus("uptime")
+func duration(g): return (1.65+0.1*g.bonus("uptime"))*g.duration_bonus()
 func recharge(g): return 10/(1+0.02*g.gear[15]+0.01*g.bonus("restart"))
 func distance(g): return 91+2*g.gear[16]+g.bonus("jump")
 func cooldown(g): return 5.1/(1+0.035*g.gear[16]+0.01*g.bonus("phase_rate"))
@@ -47,7 +47,7 @@ func move(g,d,dt,walk):
 	var step=minf(dt,dash_left)
 	dash_left-=step
 	trail.append({"p":g.pos,"life":0.23})
-	if dash_left<=0: after=1.6 if g.synergy_active("slip") else 0.8
+	if dash_left<=0: after=(1.6 if g.synergy_active("slip") else 0.8)*g.duration_bonus()
 	return axis*distance(g)*step/0.16+d*walk*(dt-step)
 
 func protect(g,n):
@@ -74,14 +74,14 @@ func tick(g,dt):
 		if target!=null:
 			center=target.p
 			gravity_cd=interval(g)
-			pull_time=0.85
+			pull_time=0.85*g.duration_bonus()
 	if pull_time<=0: return
 	pull_time=maxf(0,pull_time-dt)
 	for m in g.mobs:
 		if m.p.distance_to(center)>radius(g) or m.has("role") or m.kind in [3,5]: continue
 		if m.get("batk","")!="" or m.get("lunge",0)>0: continue
 		var point=m.p.move_toward(center,(161+g.bonus("gravity_force"))*dt*(0.6 if m.kind==4 else 1.0))
-		if point.distance_to(g.pos)>42: m.p=point
+		if point.distance_to(g.pos)>42: m.p=g.arena.slide(m.p,point-m.p,g.unit_radius(m))
 		if m.kind!=4: m.stagger=0.22 if pull_time==0 else 0.05
 
 func stats(g,id,add):
@@ -114,8 +114,6 @@ func draw(g):
 		for i in 6:
 			var a=i*TAU/6+g.anim_time
 			g.draw_arc(g.pos,32,a,a+0.85,4,Color("87ffa9"),3)
-	if g.gear[14] and g.attack_kick>0:
-		g.radial_marks(g.pos,23,4,g.face.angle(),Color("ff8252"),4)
 	for dot in trail:
 		g.draw_line(dot.p-axis.orthogonal()*11,dot.p+axis.orthogonal()*11,Color(g.CYAN,dot.life*3),3)
 
@@ -127,9 +125,9 @@ func hud(g):
 		g.label(19,y,item[1],12,g.WHITE)
 		g.label(115,y,"%.1f"%item[2] if item[2]>0 else "Готово",12,g.GREY if item[2]>0 else g.CYAN,1)
 		y+=22
-	if keycard:
+	if keycard and g.wave==20 and not g.overtime and gate<1:
 		g.rect(294,77,29,20,Color("071428"))
 		g.rect(296,79,25,16,g.CYAN)
 		g.rect(296,82,25,4,Color("1a3650"))
 		g.rect(299,88,7,5,g.GOLD)
-		g.label(480,95,"КЛЮЧ-КАРТА   •   ВОРОТА ОТКРЫТЫ" if gate>=1 else "КЛЮЧ-КАРТА   •   ОТКРЫТИЕ ВОРОТ",15,g.GOLD,0.5)
+		g.label(480,95,"КЛЮЧ-КАРТА   •   ОТКРЫТИЕ ВОРОТ",15,g.GOLD,0.5)

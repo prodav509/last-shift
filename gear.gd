@@ -72,7 +72,7 @@ func pulse_radius(g): return 175+12*g.bonus("wave_radius")
 func pulse_period(g): return 2.1/(1+0.1*g.bonus("pulse_rate"))
 func acid(g): return 4+3.2*g.gear[11]+3*g.bonus("acid")
 func radius(g): return 78+9*g.bonus("cloud")
-func duration(g): return 2.5+0.5*g.bonus("linger")
+func duration(g): return (2.5+0.5*g.bonus("linger"))*g.duration_bonus()
 func ratio(g): return minf(0.95,0.28+0.03*g.gear[12]+0.08*g.bonus("mirror"))
 func cooldown(g): return 3.6/(1+0.12*g.bonus("reset"))
 

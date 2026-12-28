@@ -26,7 +26,7 @@ func pick_upgrade(g):
 			if g.level_choices.has(id):
 				g.choice_cursor=g.level_choices.find(id)
 				break
-	press(g,KEY_ENTER)
+	g.choose_item(g.choice_cursor)
 
 func run():
 	var g=load("res://warehouse.tscn").instantiate()
@@ -40,6 +40,9 @@ func run():
 	for key in PLANS:
 		plan_wins[key]=0
 		plan=PLANS[key]
+		g.loadout.combat=plan.filter(func(id): return id in g.COMBAT_ITEMS)
+		for id in g.COMBAT_ITEMS:
+			if id not in g.loadout.combat and g.loadout.combat.size()<7: g.loadout.combat.append(id)
 		random_pick=false
 		for hero in 3:
 			for s in [7,17]:
@@ -50,6 +53,7 @@ func run():
 	var random_wins=0
 	var random_runs=0
 	random_pick=true
+	g.loadout.combat=[1,2,4,9,13,14,16]
 	for hero in 3:
 		for s in [7,17]:
 			var r=await simulate(g,hero,s,"natural")
@@ -59,9 +63,9 @@ func run():
 	var winning_plans=0
 	for key in plan_wins:
 		if plan_wins[key]>0: winning_plans+=1
-	print("Сборки 0.9.6: план %d/%d, случайно %d/%d, по планам %s" % [planned_wins,planned_runs,random_wins,random_runs,plan_wins])
+	print("Сборки 1.0: план %d/%d, случайно %d/%d, по планам %s" % [planned_wins,planned_runs,random_wins,random_runs,plan_wins])
 	# Несколько разных планов должны побеждать; случайный набор не должен тривиально
-	# закрывать все 20 волн; в среднем продуманный выбор не хуже случайного.
+	# закрывать все 40 волн; в среднем продуманный выбор не хуже случайного.
 	var ok=winning_plans>=2 and random_wins<random_runs and planned_wins*random_runs>=random_wins*planned_runs
 	print("ИТОГ: builds %s" % ("OK" if ok else "FAILED"))
 	g.queue_free()
